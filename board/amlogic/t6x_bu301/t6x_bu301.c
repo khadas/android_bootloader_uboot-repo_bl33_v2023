@@ -637,6 +637,9 @@ int checkhw(char *name)
 	case 0xE0000000UL:
 		strcpy(dtb_name, "t6x_t966d5_bu301-4g\0");
 		break;
+	case 0x140000000UL:
+		strcpy(dtb_name, "t6x_t966d5_bu301-5g\0");
+		break;
 	case 0x180000000UL:
 		strcpy(dtb_name, "t6x_t966d5_bu301-6g\0");
 		break;
