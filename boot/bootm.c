@@ -460,6 +460,28 @@ static int do_fdt_overlay(void)
 	free((void *)dtbo_mem_addr);
 	return 0;
 }
+
+int do_bootm_overlay_dtbos(void)
+{
+	int ret = CMD_RET_SUCCESS;
+	u32 fdto_totalsize = 0;
+	ulong fdt_addr;
+	char *fdt_blob = NULL;
+
+	fdt_addr = env_get_hex("fdtaddr", 0);
+	if (!fdt_addr)
+		return CMD_RET_FAILURE;
+
+	fdt_blob = map_sysmem(fdt_addr, 0);
+	if (fdt_check_header(fdt_blob))
+		return CMD_RET_FAILURE;
+
+	if (get_fdto_totalsize(&fdto_totalsize) == 0)
+		fdt_set_totalsize(fdt_blob, fdt_get_header(fdt_blob, totalsize) + fdto_totalsize);
+	ret = do_fdt_overlay();
+
+	return ret;
+}
 #endif
 
 __weak void check_powerkey(void)
@@ -489,10 +511,6 @@ int bootm_find_images(int flag, int argc, char *const argv[], ulong start,
 		      ulong size)
 {
 	int ret;
-
-#if defined(CONFIG_OF_LIBFDT_OVERLAY) && defined(CONFIG_AMLOGIC_MODIFY)
-	u32 fdto_totalsize = 0;
-#endif
 
 	check_powerkey();
 
@@ -539,13 +557,6 @@ int bootm_find_images(int flag, int argc, char *const argv[], ulong start,
 	if (CONFIG_IS_ENABLED(CMD_FDT))
 		set_working_fdt_addr(map_to_sysmem(images.ft_addr));
 
-#if defined(CONFIG_OF_LIBFDT_OVERLAY) && defined(CONFIG_AMLOGIC_MODIFY)
-	if (get_fdto_totalsize(&fdto_totalsize) == 0)
-		fdt_set_totalsize(images.ft_addr, fdt_get_header(images.ft_addr,
-			totalsize) + fdto_totalsize);
-	images.ft_len = fdt_get_header(images.ft_addr, totalsize);
-	do_fdt_overlay();
-#endif
 #endif
 
 #if CONFIG_IS_ENABLED(FIT)

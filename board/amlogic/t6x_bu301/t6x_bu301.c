@@ -439,7 +439,6 @@ int board_late_init(void)
 	aml_board_late_init_tail(NULL);
 //	emmc_quirks();
 
-	run_command("check_dtbo", 0);
 	return 0;
 }
 

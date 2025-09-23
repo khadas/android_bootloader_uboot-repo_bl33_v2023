@@ -241,7 +241,6 @@ int board_late_init(void)
 
 	run_command("multi_remote", 0);
 	run_command("multi_keypad", 0);
-	run_command("check_dtbo", 0);
 	return 0;
 }
 

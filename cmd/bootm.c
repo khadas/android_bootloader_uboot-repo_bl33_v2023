@@ -502,6 +502,22 @@ U_BOOT_CMD(
 	"boot application image from memory", bootm_help_text
 );
 
+
+#if defined(CONFIG_OF_LIBFDT_OVERLAY) && defined(CONFIG_AMLOGIC_MODIFY)
+/*must be called after dtb is loaded*/
+static int do_overlay_dtbo(cmd_tbl_t *cmdtp,
+			 int flag, int argc,
+			 char * const argv[])
+{
+	int ret = CMD_RET_SUCCESS;
+
+	ret = do_bootm_overlay_dtbos();
+
+	return ret;
+}
+U_BOOT_CMD(overlay_dtbo, 1, 1, do_overlay_dtbo, 	"overlay dtbo into main dts, must be called after dtb loaded","");
+#endif
+
 /*******************************************************************/
 /* bootd - boot default image */
 /*******************************************************************/

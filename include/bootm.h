@@ -59,6 +59,10 @@ int do_bootm_states(struct cmd_tbl *cmdtp, int flag, int argc,
 		    char *const argv[], int states, struct bootm_headers *images,
 		    int boot_progress);
 
+#if defined(CONFIG_OF_LIBFDT_OVERLAY) && defined(CONFIG_AMLOGIC_MODIFY)
+int do_bootm_overlay_dtbos(void);
+#endif
+
 void arch_preboot_os(void);
 
 /*

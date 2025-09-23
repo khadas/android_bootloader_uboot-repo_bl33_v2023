@@ -203,6 +203,16 @@ int aml_board_late_init_front(void *arg)
 	}
 	PUSH_TIME_TE("load dtb", BL33_LOAD_DTB_e);
 	run_command("if fdt addr ${dtb_mem_addr}; then else echo no dtb at ${dtb_mem_addr};fi;", 0);
+
+#ifdef CONFIG_CMD_AML_MODEL
+	run_command("check_dtbo", 0);
+#endif
+
+#ifdef CONFIG_OF_LIBFDT_OVERLAY
+	/*overlay dtbo after selecting dtb*/
+	run_command("overlay_dtbo",0);
+#endif
+
 	/* load unifykey */
 	run_command("keyman init 0x1234", 0);
 #endif//#ifndef CONFIG_SYSTEM_RTOS //prue rtos not need dtb
