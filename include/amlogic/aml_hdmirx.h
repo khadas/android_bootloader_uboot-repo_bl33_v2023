@@ -11,5 +11,8 @@ void hdmirx_hw_init(unsigned int port_map,
 		int edid_size);
 void rx_set_phy_rterm(void);
 void rx_pre_init(void);
+int meson_hdmirx_suspend(void *dev_info);
+int meson_hdmirx_resume(void *dev_info);
+int meson_hdmirx_poweroff(void *dev_info);
 
 #endif /* _AML_HDMIRX_H */
