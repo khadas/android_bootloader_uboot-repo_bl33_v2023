@@ -30,6 +30,10 @@ extern unsigned char debug_enable;
 typedef unsigned int  u32;
 typedef unsigned long u64;
 u64 bl2e_ttbr = 0, bl2e_tcr = 0, bl2e_mair = 0;
+#define DDR_GL_RATIO_NUM   8
+#define DDR_GL_RATIO_DEN   10
+u64 ddr_guardline;
+
 static inline u64 readq(void *reg)
 {
 	return ((u64)readl((u64)reg + 0x4UL) << 32) | (u64)readl((u64)reg);
@@ -163,6 +167,12 @@ static int zip_one_section(struct ram_compress_info *rci,
 			serial_put_hex((unsigned long)out_buf, 48);
 			serial_puts(" ,stride:0x");
 			serial_put_hex(stride, 32);
+		}
+		if (ddr_guardline && ((unsigned long)out_buf >= ddr_guardline)) {
+			serial_puts("\n\n[ERR] out_buf exceeds DDR guardline:0x");
+			serial_put_hex(ddr_guardline, 48);
+			serial_puts(", exit!\n\n");
+			return ECOMPRESS_OVERFLOW;
 		}
 		ret = lz4_compress(srcaddr, stride, out_buf,
 				   &out_size, rci->rcwi->temp_work_buffer);
@@ -567,7 +577,7 @@ void fix_up_big_store_addr(unsigned long addr, long size)
 	} else {
 		addr_tmp = 0;
 		size_tmp = 0;
-		serial_puts("\n==> RAM COMPRESS Failed, set 0.");
+		serial_puts("\n==> RAM COMPRESS Failed, set reg to 0.\n");
 	}
 
 	writel(addr_tmp, REG_MDUMP_COMPRESS_BASE);
@@ -586,6 +596,20 @@ static struct ram_compress_work_info rcwi = {
 	.output_buffer_size   = CONFIG_RAMDUMP_TMPOUT_SIZE,
 	.max_zip_section_size = 32 * SZ_1M,
 };
+
+static void set_ddr_guard_line(unsigned long size)
+{
+	if (size < CONFIG_DDR_SIZE_RANGE1)
+		ddr_guardline = size / DDR_GL_RATIO_DEN * DDR_GL_RATIO_NUM;
+	else if (size < CONFIG_DDR_SIZE_RANGE3)
+		ddr_guardline = REG_SPACE_START_ADDR - 0x1000;
+	else
+		ddr_guardline = size / DDR_GL_RATIO_DEN * DDR_GL_RATIO_NUM;
+
+	serial_puts("set DDR guardline:0x");
+	serial_put_hex(ddr_guardline, 48);
+	serial_puts("\n");
+}
 
 static void fix_up_ddr_size(struct ram_compress_full *rcf,
 			    unsigned long size)
@@ -841,6 +865,8 @@ unsigned long ramdump_compress_all(struct ram_compress_full *rcf,
 		serial_puts("fix_up_ddr_size.\n");
 		fix_up_ddr_size(rcf, size);
 	}
+	/* set ddr guard line to avoid cpu hang */
+	set_ddr_guard_line(rcf->full_memsize);
 	/* update rcf with rsvmem bl31/bl32 */
 	fix_up_bl32_size(rcf);
 	/* update rcf 0-24MB area with DMA-copy addr. */

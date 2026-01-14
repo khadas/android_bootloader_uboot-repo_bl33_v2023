@@ -506,6 +506,8 @@ __weak int ramdump_save_compress_data(void)
 	char cmd[128] = {0};
 	char path[64] = "/";
 	int cnt = 0;
+	char dump_name[64];
+	int md5_len = 8;
 #endif
 
 	env = env_get("ramdump_enable");
@@ -561,10 +563,12 @@ __weak int ramdump_save_compress_data(void)
 		else
 			snprintf(path, sizeof(path), "%s/", env);
 	}
+
 	printf("\nPrepare to save crash file: base=0x%08lx, size=0x%08lx (%ld MB)\n",
 		ramdump_base, ramdump_size, ramdump_size / 1024 / 1024);
-	snprintf(cmd, sizeof(cmd), "fatwrite usb 0 %lx %scrashdump-1.bin %lx",
-		ramdump_base, path, ramdump_size);
+	snprintf(dump_name, sizeof(dump_name), "crashdump-%.*s.bin", md5_len, md5_str1);
+	snprintf(cmd, sizeof(cmd), "fatwrite usb 0 %lx %s%s %lx",
+		ramdump_base, path, dump_name, ramdump_size);
 	printf("\nCMD: %s\n\n", cmd);
 
 	printf("It may take about 3 minutes, please wait...\n");
@@ -572,9 +576,9 @@ __weak int ramdump_save_compress_data(void)
 		ret = run_command(cmd, 0);
 		if (ret == 0) {
 			run_command("usb stop", 0);
-			printf("run fatwrite usb OK! (%scrashdump-1.bin, md5sum=0x%s)\n",
-					path, md5_str1);
-			printf("Please check file md5sum on PC with: md5sum ./crashdump-1.bin\n\n");
+			printf("run fatwrite usb OK! (%s%s md5sum=0x%s)\n",
+				path, dump_name, md5_str1);
+			printf("Please check file md5sum on PC with: [md5sum $filename]\n\n");
 			break;
 		}
 		printf("run fatwrite usb ERROR! Try again...\n");
