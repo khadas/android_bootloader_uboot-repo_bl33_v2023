@@ -302,6 +302,25 @@ static void lcd_set_pll_t6x(struct aml_lcd_drv_s *pdrv)
 		lcd_set_pll_ss_t6x(pdrv, cconf, (LCD_SSC_LEVEL | LCD_SSC_FREQ | LCD_SSC_MODE));
 }
 
+static void lcd_disable_pll_t6x(struct aml_lcd_drv_s *pdrv)
+{
+#ifndef CONFIG_AML_LCD_PXP
+	struct lcd_clk_config_s *cconf = get_lcd_clk_config(pdrv);
+
+	if (!cconf)
+		return;
+
+	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL0, 0, 28, 1);  //disable
+	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL0, 0, 29, 1);  //lock resetn
+	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL0, 0, 30, 1);  //pll resetn
+
+	if ((cconf->pll_mode & LCD_PLL_MODE_DUAL_PLL)) {
+		lcd_ana_setb(ANACTRL_GP2PLL_CTRL0, 0, 28, 1);
+		lcd_ana_setb(ANACTRL_GP2PLL_CTRL0, 1, 29, 1);
+	}
+#endif
+}
+
 static void lcd_set_vid_pll_div_t6x(struct aml_lcd_drv_s *pdrv)
 {
 	struct lcd_clk_config_s *cconf;
@@ -459,67 +478,31 @@ static void lcd_set_vclk_crt_t6x(struct aml_lcd_drv_s *pdrv)
 	lcd_clk_setb(CLKCTRL_VID_CLK0_CTRL2, 1, ENCL_GATE_VCLK, 1);
 }
 
-#if (IS_ENABLED(CONFIG_AML_LCD_TCON))
-static int lcd_set_mlvds_clk_phase_t6d_t6w(struct aml_lcd_drv_s *pdrv)
-{
-	struct lcd_config_s *pconf = &pdrv->config;
-	unsigned int val, p0, pa, pb;
-
-	val = pconf->phy_cfg.act_phy->clk_phase;
-	p0 = val & 0xf;
-	pa = (val >> 8) & 0xf;
-	pb = (val >> 4) & 0xf;
-
-	val = ((pa << 4) | (pb << 0)) & 0xff;
-	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL2, p0,  28, 4);
-	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL3, val, 16, 8);
-
-	//set phase load sequence
-	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL3, 0, 31, 1);
-	udelay(10);
-	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL3, 1, 31, 1);
-
-	return 0;
-}
-
-/* tcon run base clk, include register access */
 static void lcd_set_tcon_clk_t6x(struct aml_lcd_drv_s *pdrv)
 {
-	struct lcd_config_s *pconf = &pdrv->config;
-
+#if (IS_ENABLED(CONFIG_AML_LCD_TCON))
+	if (pdrv->config.basic.lcd_type != LCD_P2P)
+		return;
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
 		LCDPR("[%d]: %s\n", pdrv->index, __func__);
 
-	switch (pconf->basic.lcd_type) {
-	case LCD_MLVDS:
-		lcd_set_mlvds_clk_phase_t6d_t6w(pdrv);
-
-		/* tcon_clk */
-		if (pconf->timing.enc_clk >= 100000000) /* 25M */
-			lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0xf << 0));
-		else /* 12.5M */
-			lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0x1f << 0));
-		break;
-	case LCD_P2P:
-		/* tcon_clk 50M */
-		lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (7 << 0));
-		break;
-	default:
-		break;
-	}
+	/* tcon_clk 50M */
+	lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (7 << 0));
 
 	/* global reset tcon */
 	lcd_tcon_global_reset(pdrv);
+#endif
 }
-#endif
 
-static void lcd_clktree_set_t6x(struct aml_lcd_drv_s *pdrv)
+static void lcd_clk_disable_t6x(struct aml_lcd_drv_s *pdrv)
 {
-#if (IS_ENABLED(CONFIG_AML_LCD_TCON))
-	if (pdrv->config.basic.lcd_type == LCD_MLVDS ||
-	    pdrv->config.basic.lcd_type == LCD_P2P)
-		lcd_set_tcon_clk_t6x(pdrv);
-#endif
+	lcd_clk_setb(CLKCTRL_VID_CLK0_CTRL2, 0, ENCL_GATE_VCLK, 1);
+
+	/* close vclk2_div gate: [4:0] */
+	lcd_clk_setb(CLKCTRL_VIID_CLK0_CTRL, 0, 0, 5);
+	lcd_clk_setb(CLKCTRL_VIID_CLK0_CTRL, 0, VCLK2_EN, 1);
+
+	lcd_disable_pll_t6x(pdrv);
 }
 
 static void lcd_prbs_config_clk_t6x(struct aml_lcd_drv_s *pdrv, unsigned int lcd_prbs_mode,
@@ -554,26 +537,6 @@ static void lcd_prbs_config_clk_t6x(struct aml_lcd_drv_s *pdrv, unsigned int lcd
 
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
 		LCDPR("[%d]: %s ok\n", pdrv->index, __func__);
-}
-
-static void lcd_clk_disable_t6x(struct aml_lcd_drv_s *pdrv)
-{
-	struct lcd_clk_config_s *cconf;
-
-	cconf = get_lcd_clk_config(pdrv);
-	if (!cconf)
-		return;
-
-	lcd_clk_setb(CLKCTRL_VID_CLK0_CTRL2, 0, ENCL_GATE_VCLK, 1);
-
-	/* close vclk2_div gate: [4:0] */
-	lcd_clk_setb(CLKCTRL_VIID_CLK0_CTRL, 0, 0, 5);
-	lcd_clk_setb(CLKCTRL_VIID_CLK0_CTRL, 0, VCLK2_EN, 1);
-
-#ifndef CONFIG_AML_LCD_PXP
-	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL0, 0, 28, 1);  //disable
-	lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL0, 1, 30, 1);  //resetn
-#endif
 }
 
 static int lcd_clk_prbs_test_t6x(struct aml_lcd_drv_s *pdrv,
@@ -852,7 +815,7 @@ static struct lcd_clk_data_s lcd_clk_data_t6x = {
 	.clk_set = lcd_clk_set_t6x,
 	.vclk_crt_set = lcd_set_vclk_crt_t6x,
 	.clk_disable = lcd_clk_disable_t6x,
-	.clktree_set = lcd_clktree_set_t6x,
+	.clktree_set = lcd_set_tcon_clk_t6x,
 	.clk_config_init_print = lcd_clk_config_init_print_dft,
 	.clk_config_print = lcd_clk_config_print_dft,
 	.clk_reg_print = lcd_clk_reg_dump,
