@@ -13,10 +13,11 @@
 #include <linux/delay.h>
 #include <linux/arm-smccc.h>
 
+#define SENSOR_NUM 2
 int ts_a = 8739, ts_b = 2907, ts_m = 396, ts_n = 296;
-unsigned int ts_cfg_reg1[2] = {TS_CPU_CFG_REG1, TS_TOP_CFG_REG1};
-unsigned int ts_state0_reg[2] = {TS_CPU_STAT0, TS_TOP_STAT0};
-char *sensor_name[2] = {"cpu", "top"};
+unsigned int ts_cfg_reg1[SENSOR_NUM] = {TS_CPU_CFG_REG1, TS_TOP_CFG_REG1};
+unsigned int ts_state0_reg[SENSOR_NUM] = {TS_CPU_STAT0, TS_TOP_STAT0};
+char *sensor_name[SENSOR_NUM] = {"cpu", "top"};
 
 int tsensor_tz_calibration(unsigned int type, unsigned int data)
 {
@@ -239,6 +240,21 @@ int temp_read_entry(void)
 		return -1;
 	}
 	return 0;
+}
+
+/*sensor_id = [1, 2] represents [CPU, TOP]*/
+int read_temperature_by_id(int sensor_id, int *temperature)
+{
+	u32 uefuse = 0;
+
+	if (sensor_id > SENSOR_NUM || sensor_id < 1)
+		return -1;
+	thermal_cali_data_read(sensor_id, &uefuse, 4);
+	if (uefuse & 0x80000000) {
+		*temperature = r1p1_temp_read(sensor_id);
+		return 0;
+	}
+	return -1;
 }
 
 int temp_trim_entry(int tempbase, int tempver)
