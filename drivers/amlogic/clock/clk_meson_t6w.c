@@ -11,8 +11,16 @@
 #include <dm.h>
 #include <dt-bindings/amlogic/clock/t6w-clkc.h>
 #include <amlogic/clk_meson.h>
+#include <amlogic/clk-pll.h>
+#include <linux/clk-provider.h>
+#include <stdio.h>
 
 #define SYS_CLK		166666666
+
+static struct clk *gp0_pll, *gp1_pll;
+#ifdef ENABLE_GP2_PLL
+static struct clk *gp2_pll;
+#endif
 
 static struct meson_gate gates[] = {
 	{CLKID_SPICC_0, T6W_CLKCTRL_SPICC_CLK_CTRL, 6},
@@ -38,9 +46,11 @@ static unsigned int spicc_parents[] = {CLKID_XTAL, CLKID_SYS_CLK,
 	CLKID_FCLK_DIV5, CLKID_FCLK_DIV7, CLKID_UNREALIZED};
 
 static unsigned int vpu_mux_parents[] = {CLKID_FCLK_DIV3, CLKID_FCLK_DIV4,
-	CLKID_GP1_PLL, CLKID_FCLK_DIV2P5, CLKID_GP0_PLL,
-	CLKID_UNREALIZED, CLKID_GP2_PLL, CLKID_UNREALIZED,
-	CLKID_UNREALIZED};
+	CLKID_GP1_PLL, CLKID_FCLK_DIV2P5, CLKID_GP0_PLL, CLKID_UNREALIZED,
+#ifdef ENABLE_GP2_PLL
+	CLKID_GP2_PLL, CLKID_UNREALIZED, CLKID_UNREALIZED,
+#endif
+									};
 
 static unsigned int vpu_parents[] = {CLKID_VPU_0, CLKID_VPU_1};
 
@@ -97,6 +107,55 @@ static struct parm meson_gp0_pll_parm[4] = {
 	{T6W_ANACTRL_GP0PLL_CTRL1, 27, 1}, /* pdiv0p5_en */
 };
 
+static const struct pll_params_table gp0_pll_table[] = {
+	{ 1152000000, 192, 1, 1, 0},
+	{ 1536000000, 256, 1, 1, 0},
+};
+
+static const struct reg_sequence gp0_pll_init_regs[] = {
+	{ .reg_off = T6W_ANACTRL_GP0PLL_CTRL0, .def = 0x22530ac0 },
+	{ .reg_off = T6W_ANACTRL_GP0PLL_CTRL1, .def = 0x09900322 },
+	{ .reg_off = T6W_ANACTRL_GP0PLL_CTRL2, .def = 0x0 },
+	{ .reg_off = T6W_ANACTRL_GP0PLL_CTRL3, .def = 0x00000006 },
+	{ .reg_off = T6W_ANACTRL_GP0PLL_CTRL0, .def = 0x32530ac0, .delay_us = 20  },
+	{ .reg_off = T6W_ANACTRL_GP0PLL_CTRL0, .def = 0x12530ac0, .delay_us = 20  },
+	{ .reg_off = T6W_ANACTRL_GP0PLL_CTRL0, .def = 0x12520ac0 },
+};
+
+static const struct aml_pll_data gp0_pll_data = {
+	.en = {
+		.reg_off = T6W_ANACTRL_GP0PLL_CTRL0,
+		.shift   = 28,
+		.width   = 1,
+	},
+	.m = {
+		.reg_off = T6W_ANACTRL_GP0PLL_CTRL0,
+		.shift   = 0,
+		.width   = 9,
+	},
+	.n = {
+		.reg_off = T6W_ANACTRL_GP0PLL_CTRL0,
+		.shift   = 11,
+		.width   = 5,
+	},
+	.od = {
+		.reg_off = T6W_ANACTRL_GP0PLL_CTRL0,
+		.shift   = 9,
+		.width   = 3,
+	},
+	.l = {
+		.reg_off = T6W_ANACTRL_GP0PLL_CTRL0,
+		.shift   = 31,
+		.width   = 1,
+	},
+	.table = gp0_pll_table,
+	.table_count = ARRAY_SIZE(gp0_pll_table),
+	.init_regs = gp0_pll_init_regs,
+	.init_count = ARRAY_SIZE(gp0_pll_init_regs),
+	.flags = CLK_AML_PLL_FIXED_EN0P5 |
+		 CLK_AML_PLL_NOINIT_ENABLED,
+};
+
 static struct parm meson_gp1_pll_parm[4] = {
 	{T6W_ANACTRL_GP1PLL_CTRL0, 0, 9}, /* pm */
 	{T6W_ANACTRL_GP1PLL_CTRL0, 11, 5}, /* pn */
@@ -104,6 +163,60 @@ static struct parm meson_gp1_pll_parm[4] = {
 	{T6W_ANACTRL_GP1PLL_CTRL1, 27, 1}, /* pdiv0p5_en */
 };
 
+static const struct pll_params_table gp1_pll_table[] = {
+	{ 1680000000, 70, 1, 0, 0},
+};
+
+static const struct reg_sequence gp1_pll_init_regs[] = {
+	{ .reg_off = T6W_ANACTRL_GP1PLL_CTRL0, .def = 0x20010046 },
+	{ .reg_off = T6W_ANACTRL_GP1PLL_CTRL0, .def = 0x30010046 },
+	{ .reg_off = T6W_ANACTRL_GP1PLL_CTRL1, .def = 0x3420500f },
+	{ .reg_off = T6W_ANACTRL_GP1PLL_CTRL2, .def = 0x00023041 },
+	{ .reg_off = T6W_ANACTRL_GP1PLL_CTRL3, .def = 0x00000000, .delay_us = 20 },
+	{ .reg_off = T6W_ANACTRL_GP1PLL_CTRL0, .def = 0x10010046, .delay_us = 20  },
+	{ .reg_off = T6W_ANACTRL_GP1PLL_CTRL2, .def = 0x00023001 },
+};
+
+static const struct aml_pll_data gp1_pll_data = {
+	.en = {
+		.reg_off = T6W_ANACTRL_GP1PLL_CTRL0,
+		.shift   = 28,
+		.width   = 1,
+	},
+	.m = {
+		.reg_off = T6W_ANACTRL_GP1PLL_CTRL0,
+		.shift   = 0,
+		.width   = 8,
+	},
+	.n = {
+		.reg_off = T6W_ANACTRL_GP1PLL_CTRL0,
+		.shift   = 16,
+		.width   = 5,
+	},
+	.od = {
+		.reg_off = T6W_ANACTRL_GP1PLL_CTRL0,
+		.shift	 = 12,
+		.width	 = 3,
+	},
+
+	.l = {
+		.reg_off = T6W_ANACTRL_GP1PLL_CTRL0,
+		.shift   = 31,
+		.width   = 1,
+	},
+	.rst = {
+		.reg_off = T6W_ANACTRL_GP1PLL_CTRL0,
+		.shift   = 29,
+		.width   = 1,
+	},
+	.table = gp1_pll_table,
+	.table_count = ARRAY_SIZE(gp1_pll_table),
+	.init_regs = gp1_pll_init_regs,
+	.init_count = ARRAY_SIZE(gp1_pll_init_regs),
+	.flags = CLK_AML_PLL_NOINIT_ENABLED,
+};
+
+#ifdef ENABLE_GP2_PLL
 static struct parm meson_gp2_pll_parm[4] = {
 	{T6W_ANACTRL_GP2PLL_CTRL0, 0, 9}, /* pm */
 	{T6W_ANACTRL_GP2PLL_CTRL0, 11, 5}, /* pn */
@@ -111,14 +224,106 @@ static struct parm meson_gp2_pll_parm[4] = {
 	{T6W_ANACTRL_GP2PLL_CTRL1, 27, 1}, /* pdiv0p5_en */
 };
 
+static const struct pll_params_table gp2_pll_table[] = {
+	{ 1152000000, 192, 1, 1, 0},
+	{ 1536000000, 256, 1, 1, 0},
+};
+
+static const struct reg_sequence gp2_pll_init_regs[] = {
+	{ .reg_off = T6W_ANACTRL_GP2PLL_CTRL0, .def = 0x22530ac0 },
+	{ .reg_off = T6W_ANACTRL_GP2PLL_CTRL1, .def = 0x09900322 },
+	{ .reg_off = T6W_ANACTRL_GP2PLL_CTRL2, .def = 0x0 },
+	{ .reg_off = T6W_ANACTRL_GP2PLL_CTRL3, .def = 0x00000006 },
+	{ .reg_off = T6W_ANACTRL_GP2PLL_CTRL0, .def = 0x32530ac0, .delay_us = 20  },
+	{ .reg_off = T6W_ANACTRL_GP2PLL_CTRL0, .def = 0x12530ac0, .delay_us = 20  },
+	{ .reg_off = T6W_ANACTRL_GP2PLL_CTRL0, .def = 0x12520ac0 },
+};
+
+static const struct aml_pll_data gp2_pll_data = {
+	.en = {
+		.reg_off = T6W_ANACTRL_GP2PLL_CTRL0,
+		.shift   = 28,
+		.width   = 1,
+	},
+	.m = {
+		.reg_off = T6W_ANACTRL_GP2PLL_CTRL0,
+		.shift = 0,
+		.width = 9,
+	},
+	.n = {
+		.reg_off = T6W_ANACTRL_GP2PLL_CTRL0,
+		.shift   = 11,
+		.width   = 5,
+	},
+	.frac = {
+		.reg_off = T6W_ANACTRL_GP2PLL_CTRL2,
+		.shift   = 0,
+		.width   = 19,
+	},
+	.od = {
+		.reg_off = T6W_ANACTRL_GP2PLL_CTRL0,
+		.shift   = 9,
+		.width   = 3,
+	},
+	.l = {
+		.reg_off = T6W_ANACTRL_GP2PLL_CTRL0,
+		.shift   = 31,
+		.width   = 1,
+	},
+	.table = gp2_pll_table,
+	.table_count = ARRAY_SIZE(gp2_pll_table),
+	.init_regs = gp2_pll_init_regs,
+	.init_count = ARRAY_SIZE(gp2_pll_init_regs),
+	.flags = CLK_AML_PLL_FIXED_EN0P5 |
+		 CLK_AML_PLL_NOINIT_ENABLED,
+};
+#endif
+
 static int meson_clk_enable(struct clk *clk)
 {
-	return meson_set_gate_by_id(clk, gates, ARRAY_SIZE(gates), true);
+	struct clk *clk_ptr;
+
+	switch (clk->id) {
+	case CLKID_GP0_PLL:
+		clk_ptr = gp0_pll;
+		break;
+	case CLKID_GP1_PLL:
+		clk_ptr = gp1_pll;
+		break;
+#ifdef ENABLE_GP2_PLL
+	case CLKID_GP2_PLL:
+		clk_ptr = gp2_pll;
+		break;
+#endif
+	default:
+		return meson_set_gate_by_id(clk, gates, ARRAY_SIZE(gates), true);
+	}
+
+	return clk_pll_ops.enable(clk_ptr);
 }
 
 static int meson_clk_disable(struct clk *clk)
 {
-	return meson_set_gate_by_id(clk, gates, ARRAY_SIZE(gates), false);
+	struct clk *clk_ptr;
+
+	debug("%s id: %lu\n", __func__, clk->id);
+	switch (clk->id) {
+	case CLKID_GP0_PLL:
+		clk_ptr = gp0_pll;
+		break;
+	case CLKID_GP1_PLL:
+		clk_ptr = gp1_pll;
+		break;
+#ifdef ENABLE_GP2_PLL
+	case CLKID_GP2_PLL:
+		clk_ptr = gp2_pll;
+		break;
+#endif
+	default:
+		return meson_set_gate_by_id(clk, gates, ARRAY_SIZE(gates), false);
+	}
+
+	return clk_pll_ops.disable(clk_ptr);
 }
 
 static ulong meson_pll_get_rate(struct clk *clk, unsigned long id)
@@ -152,12 +357,14 @@ static ulong meson_pll_get_rate(struct clk *clk, unsigned long id)
 		pod = &meson_gp1_pll_parm[2];
 		pdiv0p5 = &meson_gp1_pll_parm[3];
 		break;
+#ifdef ENABLE_GP2_PLL
 	case CLKID_GP2_PLL:
 		pm = &meson_gp2_pll_parm[0];
 		pn = &meson_gp2_pll_parm[1];
 		pod = &meson_gp2_pll_parm[2];
 		pdiv0p5 = &meson_gp2_pll_parm[3];
 		break;
+#endif
 	default:
 		return -ENOENT;
 	}
@@ -200,9 +407,11 @@ static ulong meson_clk_get_rate_by_id(struct clk *clk, ulong id)
 	case CLKID_GP1_PLL:
 		rate = meson_pll_get_rate(clk, id);
 		break;
+#ifdef ENABLE_GP2_PLL
 	case CLKID_GP2_PLL:
 		rate = meson_pll_get_rate(clk, id);
 		break;
+#endif
 	case CLKID_FCLK_DIV2:
 		rate = meson_pll_get_rate(clk, CLKID_FIXED_PLL) / 2;
 		break;
@@ -285,6 +494,19 @@ static int meson_clk_probe(struct udevice *dev)
 
 	debug("meson-clk: probed at addr %p\n", priv->addr);
 
+	gp0_pll = aml_clk_register_pll("gp0_pll", "xtal-clk", 0, priv->addr,
+				       &gp0_pll_data);
+	clk_dm(CLKID_GP0_PLL, gp0_pll);
+
+	gp1_pll = aml_clk_register_pll("gp1_pll", "xtal-clk", 0, priv->addr,
+				       &gp1_pll_data);
+	clk_dm(CLKID_GP1_PLL, gp1_pll);
+
+#ifdef ENABLE_GP2_PLL
+	gp2_pll = aml_clk_register_pll("gp2_pll", "xtal-clk", 0, priv->addr,
+				       &gp2_pll_data);
+	clk_dm(CLKID_GP2_PLL, gp2_pll);
+#endif
 	return 0;
 }
 
