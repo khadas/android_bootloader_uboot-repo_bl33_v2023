@@ -127,6 +127,7 @@ static void lcd_pll_frac_set(struct aml_lcd_drv_s *pdrv, unsigned int frac)
 	LCDPR("[%d]: %s: pll_frac=0x%x\n", pdrv->index, __func__, frac);
 }
 
+#ifndef CONFIG_AML_LCD_PXP
 static void lcd_set_pll_t5m(struct aml_lcd_drv_s *pdrv)
 {
 	struct lcd_clk_config_s *cconf;
@@ -200,46 +201,6 @@ set_pll_retry_t5m:
 		lcd_set_pll_ss(pdrv, (LCD_SSC_LEVEL | LCD_SSC_FREQ | LCD_SSC_MODE));
 }
 
-#ifdef CONFIG_AML_LCD_TCON
-/* tcon run base clk, include register access */
-static void lcd_set_tcon_clk_t5m(struct aml_lcd_drv_s *pdrv)
-{
-	struct lcd_config_s *pconf = &pdrv->config;
-	unsigned int val;
-
-	if (pconf->basic.lcd_type != LCD_MLVDS &&
-	    pconf->basic.lcd_type != LCD_P2P)
-		return;
-
-	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
-		LCDPR("[%d]: %s\n", pdrv->index, __func__);
-
-	switch (pconf->basic.lcd_type) {
-	case LCD_MLVDS:
-		val = pconf->phy_cfg.act_phy->clk_phase;
-		lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL1, (val & 0xf), 24, 4);
-		lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL4, ((val >> 4) & 0xf), 28, 4);
-		lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL4, ((val >> 8) & 0xf), 24, 4);
-
-		/* tcon_clk */
-		if (pconf->timing.enc_clk >= 100000000) /* 25M */
-			lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0xf << 0));
-		else /* 12.5M */
-			lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0x1f << 0));
-		break;
-	case LCD_P2P:
-		/* tcon_clk 50M */
-		lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (7 << 0));
-		break;
-	default:
-		break;
-	}
-
-	/* global reset tcon */
-	lcd_tcon_global_reset(pdrv);
-}
-#endif
-
 static void lcd_set_vid_pll_div_t5m(struct aml_lcd_drv_s *pdrv)
 {
 	struct lcd_clk_config_s *cconf;
@@ -293,12 +254,7 @@ static void lcd_set_vid_pll_div_t5m(struct aml_lcd_drv_s *pdrv)
 	/* Enable the final output clock */
 	lcd_ana_setb(ANACTRL_VID_PLL_CLK_DIV, 1, 19, 1);
 }
-
-static void lcd_clk_set_t5m(struct aml_lcd_drv_s *pdrv)
-{
-	lcd_set_pll_t5m(pdrv);
-	lcd_set_vid_pll_div_t5m(pdrv);
-}
+#endif
 
 static void lcd_set_vclk_crt(struct aml_lcd_drv_s *pdrv)
 {
@@ -355,13 +311,56 @@ static void lcd_set_vclk_crt(struct aml_lcd_drv_s *pdrv)
 	lcd_clk_setb(reg_vid_clk_ctrl2, 1, ENCL_GATE_VCLK, 1);
 }
 
-//special setting by lcd interface
-static void lcd_clktree_set(struct aml_lcd_drv_s *pdrv)
+static void lcd_clk_set_t5m(struct aml_lcd_drv_s *pdrv)
+{
+#ifndef CONFIG_AML_LCD_PXP
+	lcd_set_pll_t5m(pdrv);
+	lcd_set_vid_pll_div_t5m(pdrv);
+#endif
+	lcd_set_vclk_crt(pdrv);
+}
+
+#ifdef CONFIG_AML_LCD_TCON
+/* tcon run base clk, include register access */
+static void lcd_set_tcon_clk_t5m(struct aml_lcd_drv_s *pdrv)
 {
 #ifdef CONFIG_AML_LCD_TCON
-	lcd_set_tcon_clk_t5m(pdrv);
+	struct lcd_config_s *pconf = &pdrv->config;
+	unsigned int val;
+
+	if (pconf->basic.lcd_type != LCD_MLVDS &&
+	    pconf->basic.lcd_type != LCD_P2P)
+		return;
+
+	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
+		LCDPR("[%d]: %s\n", pdrv->index, __func__);
+
+	switch (pconf->basic.lcd_type) {
+	case LCD_MLVDS:
+		val = pconf->phy_cfg.act_phy->clk_phase;
+		lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL1, (val & 0xf), 24, 4);
+		lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL4, ((val >> 4) & 0xf), 28, 4);
+		lcd_ana_setb(ANACTRL_TCON_PLL0_CNTL4, ((val >> 8) & 0xf), 24, 4);
+
+		/* tcon_clk */
+		if (pconf->timing.enc_clk >= 100000000) /* 25M */
+			lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0xf << 0));
+		else /* 12.5M */
+			lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0x1f << 0));
+		break;
+	case LCD_P2P:
+		/* tcon_clk 50M */
+		lcd_clk_write(CLKCTRL_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (7 << 0));
+		break;
+	default:
+		break;
+	}
+
+	/* global reset tcon */
+	lcd_tcon_global_reset(pdrv);
 #endif
 }
+#endif
 
 static void lcd_clk_disable(struct aml_lcd_drv_s *pdrv)
 {
@@ -449,7 +448,6 @@ static void lcd_prbs_config_clk(struct aml_lcd_drv_s *pdrv, unsigned int lcd_prb
 		return;
 
 	lcd_clk_set_t5m(pdrv);
-	lcd_set_vclk_crt(pdrv);
 
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
 		LCDPR("[%d]: %s ok\n", pdrv->index, __func__);
@@ -642,23 +640,10 @@ static void lcd_clk_generate_t5m(struct aml_lcd_drv_s *pdrv)
 		bit_rate = pdrv->config.timing.bit_rate;
 		done = lcd_clk_generate_p2p_with_tcon_div_t5m(cconf, bit_rate);
 		if (done) {
-			pdrv->config.timing.pll_ctrl =
-				(cconf->pll_config[0].pll_od1_sel << PLL_CTRL_OD1) |
-				(cconf->pll_config[0].pll_od2_sel << PLL_CTRL_OD2) |
-				(cconf->pll_config[0].pll_od3_sel << PLL_CTRL_OD3) |
-				(cconf->pll_config[0].pll_n << PLL_CTRL_N)         |
-				(cconf->pll_config[0].pll_m << PLL_CTRL_M);
-			pdrv->config.timing.div_ctrl = (cconf->xd << DIV_CTRL_XD);
-			pdrv->config.timing.clk_ctrl =
-				(cconf->pll_config[0].pll_frac << CLK_CTRL_FRAC) |
-				(cconf->pll_config[0].pll_frac_half_shift << CLK_CTRL_FRAC_SHIFT);
 			cconf->pll_config[0].done = 1;
 		} else {
-			pdrv->config.timing.pll_ctrl = 0;
-			pdrv->config.timing.div_ctrl = 0;
-			pdrv->config.timing.clk_ctrl = 0;
 			cconf->pll_config[0].done = 0;
-			LCDERR("[%d]: %s: Out of clock range\n", pdrv->index, __func__);
+			LCDERR("[%d]: %s: Out of pll[0] clock range\n", pdrv->index, __func__);
 		}
 	} else {
 		cconf->pll_mode &= ~LCD_PLL_MODE_DUAL_PLL;
@@ -718,9 +703,8 @@ static struct lcd_clk_data_s lcd_clk_data_t5m = {
 	.clk_ss_enable = lcd_pll_ss_enable,
 	.pll_frac_set = lcd_pll_frac_set,
 	.clk_set = lcd_clk_set_t5m,
-	.vclk_crt_set = lcd_set_vclk_crt,
 	.clk_disable = lcd_clk_disable,
-	.clktree_set = lcd_clktree_set,
+	.clktree_set = lcd_set_tcon_clk_t5m,
 	.clk_config_init_print = lcd_clk_config_init_print_dft,
 	.clk_config_print = lcd_clk_config_print_dft,
 	.clk_reg_print = lcd_clk_reg_dump,

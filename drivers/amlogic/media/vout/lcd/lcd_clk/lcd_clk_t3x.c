@@ -133,6 +133,7 @@ static void lcd_pll_frac_set(struct aml_lcd_drv_s *pdrv, unsigned int frac)
 	}
 }
 
+#ifndef CONFIG_AML_LCD_PXP
 static int _lcd_set_pll_by_cconf(struct aml_lcd_drv_s *pdrv, int pll_sel)
 {
 	unsigned int pll_ctrl, pll_ctrl1, pll_stts;
@@ -370,13 +371,7 @@ static void lcd_set_vid_pll_div_t3x(struct aml_lcd_drv_s *pdrv)
 	else
 		_lcd_set_vid_pll_div_by_cconf(pdrv, 0);
 }
-
-static void lcd_clk_set_t3x(struct aml_lcd_drv_s *pdrv)
-{
-	lcd_set_pll_t3x(pdrv);
-	lcd_set_phy_dig_div_t3x(pdrv);
-	lcd_set_vid_pll_div_t3x(pdrv);
-}
+#endif
 
 static void lcd_set_vclk_crt(struct aml_lcd_drv_s *pdrv)
 {
@@ -448,13 +443,23 @@ static void lcd_set_vclk_crt(struct aml_lcd_drv_s *pdrv)
 	lcd_clk_setb(reg_vid_clk_ctrl2, 1, ENCL_GATE_VCLK, 1);
 }
 
-#ifdef CONFIG_AML_LCD_TCON
+static void lcd_clk_set_t3x(struct aml_lcd_drv_s *pdrv)
+{
+#ifndef CONFIG_AML_LCD_PXP
+	lcd_set_pll_t3x(pdrv);
+	lcd_set_phy_dig_div_t3x(pdrv);
+	lcd_set_vid_pll_div_t3x(pdrv);
+#endif
+	lcd_set_vclk_crt(pdrv);
+}
+
 /* tcon run base clk, include register access */
 static void lcd_set_tcon_clk_t3x(struct aml_lcd_drv_s *pdrv)
 {
+#ifdef CONFIG_AML_LCD_TCON
 	struct lcd_config_s *pconf = &pdrv->config;
 
-	if (pconf->basic.lcd_type != LCD_P2P)
+	if (pdrv->index != 0 || pconf->basic.lcd_type != LCD_P2P)
 		return;
 
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
@@ -465,15 +470,6 @@ static void lcd_set_tcon_clk_t3x(struct aml_lcd_drv_s *pdrv)
 
 	/* global reset tcon, take effect when pixel_clk ready */
 	lcd_tcon_global_reset(pdrv);
-}
-#endif
-
-//special setting by lcd interface
-static void lcd_clktree_set(struct aml_lcd_drv_s *pdrv)
-{
-#ifdef CONFIG_AML_LCD_TCON
-	if (pdrv->index == 0) /* tcon_clk invalid for lcd1 */
-		lcd_set_tcon_clk_t3x(pdrv);
 #endif
 }
 
@@ -624,7 +620,6 @@ static void lcd_prbs_config_clk(struct aml_lcd_drv_s *pdrv, unsigned int lcd_prb
 
 	cconf->prbs_mode = 1;
 	lcd_clk_set_t3x(pdrv);
-	lcd_set_vclk_crt(pdrv);
 	cconf->prbs_mode = 0;
 
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
@@ -891,9 +886,8 @@ static struct lcd_clk_data_s lcd_clk_data_t3x = {
 	.clk_ss_enable = lcd_pll_ss_enable,
 	.pll_frac_set = lcd_pll_frac_set,
 	.clk_set = lcd_clk_set_t3x,
-	.vclk_crt_set = lcd_set_vclk_crt,
 	.clk_disable = lcd_clk_disable,
-	.clktree_set = lcd_clktree_set,
+	.clktree_set = lcd_set_tcon_clk_t3x,
 	.clk_config_init_print = lcd_clk_config_init_print_dft,
 	.clk_config_print = lcd_clk_config_print_dft,
 	.clk_reg_print = lcd_clk_reg_dump,
@@ -927,9 +921,8 @@ static struct lcd_clk_data_s lcd_clk_data_t3x_1 = {
 	.clk_ss_enable = lcd_pll_ss_enable,
 	.pll_frac_set = lcd_pll_frac_set,
 	.clk_set = lcd_clk_set_t3x,
-	.vclk_crt_set = lcd_set_vclk_crt,
 	.clk_disable = lcd_clk_disable,
-	.clktree_set = lcd_clktree_set,
+	.clktree_set = NULL,
 	.clk_config_init_print = lcd_clk_config_init_print_dft,
 	.clk_config_print = lcd_clk_config_print_dft,
 	.clk_reg_print = lcd_clk_reg_dump,

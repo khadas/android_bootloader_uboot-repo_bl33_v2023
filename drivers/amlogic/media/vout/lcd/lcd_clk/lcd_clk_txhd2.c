@@ -221,6 +221,38 @@ static void lcd_set_vid_pll_div_txhd2(struct lcd_clk_config_s *cconf)
 	lcd_ana_setb(COMBO_DPHY_VID_PLL0_DIV, 1, 19, 1);
 }
 
+static void lcd_set_dsi_phy_clk(struct aml_lcd_drv_s *pdrv)
+{
+	struct lcd_clk_config_s *cconf = get_lcd_clk_config(pdrv);
+
+	if (!cconf)
+		return;
+	if (lcd_debug_print_flag & LCD_DBG_PR_ADV2)
+		LCDPR("[%d]: %s\n", pdrv->index, __func__);
+	lcd_clk_setb(HHI_MIPIDSI_PHY_CLK_CNTL, cconf->phy_div - 1, 0, 7);
+	lcd_clk_setb(HHI_MIPIDSI_PHY_CLK_CNTL, 0, 12, 3);
+	lcd_clk_setb(HHI_MIPIDSI_PHY_CLK_CNTL, 1, 8, 1);
+}
+
+static void lcd_clk_set_txhd2(struct aml_lcd_drv_s *pdrv)
+{
+#ifndef CONFIG_AML_LCD_PXP
+	struct lcd_clk_config_s *cconf;
+
+	cconf = get_lcd_clk_config(pdrv);
+	if (!cconf)
+		return;
+
+	lcd_set_pll_txhd2(pdrv);
+	lcd_set_vid_pll_div_txhd2(cconf);
+	if (pdrv->config.basic.lcd_type == LCD_MIPI) {
+		// lcd_set_dsi_meas_clk(pdrv->index);
+		lcd_set_dsi_phy_clk(pdrv);
+	}
+#endif
+	lcd_set_vclk_crt_dft(pdrv);
+}
+
 #ifdef CONFIG_AML_LCD_TCON
 static void lcd_set_clk_phase_txhd2(unsigned int phase_value)
 {
@@ -239,9 +271,11 @@ static void lcd_set_clk_phase_txhd2(unsigned int phase_value)
 	udelay(10);
 	lcd_ana_setb(HHI_TCON_PLL_CNTL0, 0, 25, 1);
 }
+#endif
 
 static void lcd_set_tcon_clk_txhd2(struct aml_lcd_drv_s *pdrv)
 {
+#ifdef CONFIG_AML_LCD_TCON
 	unsigned int val = 0;
 	struct lcd_config_s *pconf = &pdrv->config;
 
@@ -251,60 +285,17 @@ static void lcd_set_tcon_clk_txhd2(struct aml_lcd_drv_s *pdrv)
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
 		LCDPR("[%d]: %s\n", pdrv->index, __func__);
 
-	switch (pconf->basic.lcd_type) {
-	case LCD_MLVDS:
-		val = pconf->phy_cfg.act_phy->clk_phase;
-		lcd_set_clk_phase_txhd2(val);
+	val = pconf->phy_cfg.act_phy->clk_phase;
+	lcd_set_clk_phase_txhd2(val);
 
-		/* tcon_clk */
-		if (pconf->timing.enc_clk >= 100000000) /* 25M */
-			lcd_clk_write(HHI_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0xf << 0));
-		else /* 12.5M */
-			lcd_clk_write(HHI_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0x1f << 0));
-		break;
-	default:
-		break;
-	}
+	/* tcon_clk */
+	if (pconf->timing.enc_clk >= 100000000) /* 25M */
+		lcd_clk_write(HHI_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0xf << 0));
+	else /* 12.5M */
+		lcd_clk_write(HHI_TCON_CLK_CNTL, (1 << 7) | (1 << 6) | (0x1f << 0));
 
 	/* global reset tcon, take effect when pixel_clk ready */
 	lcd_tcon_global_reset(pdrv);
-}
-#endif
-
-static void lcd_set_dsi_phy_clk(struct aml_lcd_drv_s *pdrv)
-{
-	struct lcd_clk_config_s *cconf = get_lcd_clk_config(pdrv);
-
-	if (!cconf)
-		return;
-	if (lcd_debug_print_flag & LCD_DBG_PR_ADV2)
-		LCDPR("[%d]: %s\n", pdrv->index, __func__);
-	lcd_clk_setb(HHI_MIPIDSI_PHY_CLK_CNTL, cconf->phy_div - 1, 0, 7);
-	lcd_clk_setb(HHI_MIPIDSI_PHY_CLK_CNTL, 0, 12, 3);
-	lcd_clk_setb(HHI_MIPIDSI_PHY_CLK_CNTL, 1, 8, 1);
-}
-
-static void lcd_clk_set_txhd2(struct aml_lcd_drv_s *pdrv)
-{
-	struct lcd_clk_config_s *cconf;
-
-	cconf = get_lcd_clk_config(pdrv);
-	if (!cconf)
-		return;
-
-	lcd_set_pll_txhd2(pdrv);
-	lcd_set_vid_pll_div_txhd2(cconf);
-
-	if (pdrv->config.basic.lcd_type == LCD_MIPI) {
-		// lcd_set_dsi_meas_clk(pdrv->index);
-		lcd_set_dsi_phy_clk(pdrv);
-	}
-}
-
-static void lcd_clktree_set_txhd2(struct aml_lcd_drv_s *pdrv)
-{
-#ifdef CONFIG_AML_LCD_TCON
-	lcd_set_tcon_clk_txhd2(pdrv);
 #endif
 }
 
@@ -375,7 +366,6 @@ static void lcd_prbs_config_clk(struct aml_lcd_drv_s *pdrv, unsigned int lcd_prb
 		return;
 
 	lcd_clk_set_txhd2(pdrv);
-	lcd_set_vclk_crt_dft(pdrv);
 
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
 		LCDPR("%s ok\n", __func__);
@@ -538,9 +528,8 @@ static struct lcd_clk_data_s lcd_clk_data_txhd2 = {
 	.clk_ss_enable = lcd_pll_ss_enable_txhd2,
 	.pll_frac_set = lcd_pll_frac_set,
 	.clk_set = lcd_clk_set_txhd2,
-	.vclk_crt_set = lcd_set_vclk_crt_dft,
 	.clk_disable = lcd_clk_disable_txhd2,
-	.clktree_set = lcd_clktree_set_txhd2,
+	.clktree_set = lcd_set_tcon_clk_txhd2,
 	.clk_config_init_print = lcd_clk_config_init_print_dft,
 	.clk_config_print = lcd_clk_config_print_dft,
 	.clk_reg_print = lcd_clk_reg_dump,

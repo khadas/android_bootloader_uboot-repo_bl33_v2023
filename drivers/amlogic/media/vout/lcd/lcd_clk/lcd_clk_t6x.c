@@ -208,6 +208,7 @@ static void lcd_pll_ss_enable_t6x(struct aml_lcd_drv_s *pdrv, int status)
 	lcd_ana_write(ANACTRL_TCON_PLL0_CNTL0, pll_ctrl0);
 }
 
+#ifndef CONFIG_AML_LCD_PXP
 static void lcd_set_pll_t6x(struct aml_lcd_drv_s *pdrv)
 {
 	struct lcd_clk_config_s *cconf;
@@ -308,7 +309,6 @@ static void lcd_set_pll_t6x(struct aml_lcd_drv_s *pdrv)
 
 static void lcd_disable_pll_t6x(struct aml_lcd_drv_s *pdrv)
 {
-#ifndef CONFIG_AML_LCD_PXP
 	struct lcd_clk_config_s *cconf = get_lcd_clk_config(pdrv);
 
 	if (!cconf)
@@ -322,7 +322,6 @@ static void lcd_disable_pll_t6x(struct aml_lcd_drv_s *pdrv)
 		lcd_ana_setb(ANACTRL_GP2PLL_CTRL0, 0, 28, 1);
 		lcd_ana_setb(ANACTRL_GP2PLL_CTRL0, 1, 29, 1);
 	}
-#endif
 }
 
 static void lcd_set_vid_pll_div_t6x(struct aml_lcd_drv_s *pdrv)
@@ -379,12 +378,7 @@ static void lcd_set_vid_pll_div_t6x(struct aml_lcd_drv_s *pdrv)
 	/* Enable the final output clock */
 	lcd_ana_setb(ANACTRL_VID_PLL_CLK_DIV, 1, 19, 1);
 }
-
-static void lcd_clk_set_t6x(struct aml_lcd_drv_s *pdrv)
-{
-	lcd_set_pll_t6x(pdrv);
-	lcd_set_vid_pll_div_t6x(pdrv);
-}
+#endif
 
 #if (IS_ENABLED(CONFIG_AML_LCD_PXP))
 static unsigned int pxp_fclk_div_clk[] = {
@@ -482,6 +476,29 @@ static void lcd_set_vclk_crt_t6x(struct aml_lcd_drv_s *pdrv)
 	lcd_clk_setb(CLKCTRL_VID_CLK0_CTRL2, 1, ENCL_GATE_VCLK, 1);
 }
 
+static void lcd_clk_set_t6x(struct aml_lcd_drv_s *pdrv)
+{
+#ifndef CONFIG_AML_LCD_PXP
+	lcd_set_pll_t6x(pdrv);
+	lcd_set_vid_pll_div_t6x(pdrv);
+#endif
+
+	lcd_set_vclk_crt_t6x(pdrv);
+}
+
+static void lcd_clk_disable_t6x(struct aml_lcd_drv_s *pdrv)
+{
+	lcd_clk_setb(CLKCTRL_VID_CLK0_CTRL2, 0, ENCL_GATE_VCLK, 1);
+
+	/* close vclk2_div gate: [4:0] */
+	lcd_clk_setb(CLKCTRL_VIID_CLK0_CTRL, 0, 0, 5);
+	lcd_clk_setb(CLKCTRL_VIID_CLK0_CTRL, 0, VCLK2_EN, 1);
+
+#ifndef CONFIG_AML_LCD_PXP
+	lcd_disable_pll_t6x(pdrv);
+#endif
+}
+
 static void lcd_set_tcon_clk_t6x(struct aml_lcd_drv_s *pdrv)
 {
 #if (IS_ENABLED(CONFIG_AML_LCD_TCON))
@@ -496,17 +513,6 @@ static void lcd_set_tcon_clk_t6x(struct aml_lcd_drv_s *pdrv)
 	/* global reset tcon */
 	lcd_tcon_global_reset(pdrv);
 #endif
-}
-
-static void lcd_clk_disable_t6x(struct aml_lcd_drv_s *pdrv)
-{
-	lcd_clk_setb(CLKCTRL_VID_CLK0_CTRL2, 0, ENCL_GATE_VCLK, 1);
-
-	/* close vclk2_div gate: [4:0] */
-	lcd_clk_setb(CLKCTRL_VIID_CLK0_CTRL, 0, 0, 5);
-	lcd_clk_setb(CLKCTRL_VIID_CLK0_CTRL, 0, VCLK2_EN, 1);
-
-	lcd_disable_pll_t6x(pdrv);
 }
 
 static void lcd_prbs_config_clk_t6x(struct aml_lcd_drv_s *pdrv, unsigned int lcd_prbs_mode,
@@ -537,7 +543,6 @@ static void lcd_prbs_config_clk_t6x(struct aml_lcd_drv_s *pdrv, unsigned int lcd
 		return;
 	cconf->data->vclk_sel = 0;
 	lcd_clk_set_t6x(pdrv);
-	lcd_set_vclk_crt_t6x(pdrv);
 
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL)
 		LCDPR("[%d]: %s ok\n", pdrv->index, __func__);
@@ -660,7 +665,6 @@ lcd_prbs_test_err_t3:
 	lcd_ana_write(reg_phy_tx_ctrl1, 0);
 	lcd_clk_generate_parameter(pdrv);
 	lcd_clk_set_t6x(pdrv);
-	lcd_set_vclk_crt_t6x(pdrv);
 	lcd_ana_write(reg_phy_tx_ctrl1, 0x03000000);
 	lcd_ana_setb(ANACTRL_DIF_PHY_CNTL14, 1, 19, 1);
 
@@ -817,7 +821,6 @@ static struct lcd_clk_data_s lcd_clk_data_t6x = {
 	.clk_ss_enable = lcd_pll_ss_enable_t6x,
 	.pll_frac_set = lcd_pll_frac_set_t6x,
 	.clk_set = lcd_clk_set_t6x,
-	.vclk_crt_set = lcd_set_vclk_crt_t6x,
 	.clk_disable = lcd_clk_disable_t6x,
 	.clktree_set = lcd_set_tcon_clk_t6x,
 	.clk_config_init_print = lcd_clk_config_init_print_dft,
