@@ -11,7 +11,7 @@
 
 void check_powerkey(void)
 {
-	char *preboot_mode = env_get("preboot_mode");
+	char *preboot_mode = env_get("enable_preboot_mode");
 	const char *prefix = "androidboot.preboot_mode=";
 	const char *mode = "0";
 

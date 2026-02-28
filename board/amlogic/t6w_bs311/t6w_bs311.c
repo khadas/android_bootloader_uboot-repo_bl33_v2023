@@ -121,7 +121,16 @@ extern void update_for_dtb_wakeup_key(void);
 
 int board_init(void)
 {
-	//run_command("irkey_wakeup 3 1", 0);                   //enable bl30 ir
+	static const char * const cmd_ir[] = {"irkey_wakeup 0 9 0x0",
+		"0xef10fe01 0xba45bd02 0xef10fb04",
+		"0xf20dfe01 0xe51afb04 0x3ac5bd02",
+		"0xe7187788 0xb8477788 0x9c637788"};
+	char cmd[256];
+
+	snprintf(cmd, sizeof(cmd), "%s %s %s %s", cmd_ir[0],
+		 cmd_ir[1], cmd_ir[2], cmd_ir[3]);
+	run_command(cmd, 0);  //set bl30 preboot key list
+	run_command("irkey_wakeup 3 1", 0); //as early as possible for bl30 preboot key detection
 	clrsetbits_le32(PADCTRL_PIN_MUX_REGB, 0xf << 20, 0x1 << 20);//set GPIOD_5 pinmux as IR_IN
 
 	printf("board init\n");
@@ -177,6 +186,15 @@ int board_late_init(void)
 	printf("board late init\n");
 	env_set("defenv_para", "-c -b0");
 	aml_board_late_init_front(NULL);
+
+	update_for_dtb_wakeup_key();  //set bl30 preboot key list
+	run_command("get_rebootmode", 0);
+	run_command("run preboot_condition", 0);
+	if (!env_get("enable_preboot_mode") || !strcmp(env_get("enable_preboot_mode"), "0"))
+		run_command("irkey_wakeup 3 0", 0);
+	else
+		run_command("run preboot_check_action", 0);
+
 #ifdef CONFIG_SAVE_UBOOT_LOG
 	uboot_log_replace_addr_with_fdt();
 #endif
@@ -221,7 +239,6 @@ int board_late_init(void)
 
 	PUSH_TIME_TE("vpu vpp init", BL33_VPUVPP_INIT_e);
 	aml_board_late_init_tail(NULL);
-	update_for_dtb_wakeup_key();  //set bl30 preboot key list
 //	emmc_quirks();
 	return 0;
 }
