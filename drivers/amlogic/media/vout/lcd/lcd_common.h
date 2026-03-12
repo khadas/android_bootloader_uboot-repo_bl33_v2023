@@ -173,15 +173,8 @@ void lcd_enc_timing_init_config(struct aml_lcd_drv_s *pdrv);
 int lcd_fr_is_frac(struct aml_lcd_drv_s *pdrv, unsigned int frame_rate);
 int lcd_vmode_frac_is_support(struct aml_lcd_drv_s *pdrv, unsigned int frame_rate);
 int lcd_frame_rate_change(struct aml_lcd_drv_s *pdrv);
-void lcd_pinmux_set(struct aml_lcd_drv_s *pdrv, int status);
 void lcd_lvds_bit_rate_config(struct aml_lcd_drv_s *pdrv);
 
-void lcd_rgb_pinmux_set(struct aml_lcd_drv_s *pdrv, int status);
-void lcd_bt_pinmux_set(struct aml_lcd_drv_s *pdrv, int status);
-void lcd_vbyone_pinmux_set(struct aml_lcd_drv_s *pdrv, int status);
-void lcd_mlvds_pinmux_set(struct aml_lcd_drv_s *pdrv, int status);
-void lcd_p2p_pinmux_set(struct aml_lcd_drv_s *pdrv, int status);
-void lcd_mipi_pinmux_set(struct aml_lcd_drv_s *pdrv, int status);
 #ifdef CONFIG_AML_LCD_VBYONE
 void lcd_vbyone_bit_rate_config(struct aml_lcd_drv_s *pdrv);
 #endif
@@ -301,10 +294,11 @@ void lcd_connector_driver_init_pre(struct aml_lcd_drv_s *pdrv);
 void lcd_connector_driver_init(struct aml_lcd_drv_s *pdrv);
 void lcd_connector_driver_disable(struct aml_lcd_drv_s *pdrv);
 
-/* lcd gpio */
+/* lcd pinctrl */
 int lcd_gpio_name_map_num(const char *name);
 int lcd_gpio_set(int gpio, int value);
 unsigned int lcd_gpio_input_get(int gpio);
+void lcd_pinmux_set(struct aml_lcd_drv_s *pdrv, int status);
 
 /* lcd debug */
 int lcd_debug_info_len(int num);
