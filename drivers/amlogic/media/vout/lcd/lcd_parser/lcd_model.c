@@ -29,6 +29,12 @@ static struct panel_parse_mem_s gbl_file_parse_mem[LCD_MAX_DRV] = {
 	{PANEL_FILE_INVILD, 0, {0}, NULL}
 };
 
+static struct panel_parse_mem_s glcd_alt_file_parse_mem[LCD_MAX_DRV] = {
+	{PANEL_FILE_INVILD, 0, {0}, NULL},
+	{PANEL_FILE_INVILD, 0, {0}, NULL},
+	{PANEL_FILE_INVILD, 0, {0}, NULL}
+};
+
 #define PANEL_PARAM_MEM_RSVD_SIZE    (0x80000)
 #define PANEL_PARAM_KEY_NUM_MAX      (64 - 1)
 #define PANEL_PARAM_KEY_SIZE         (64)
@@ -434,29 +440,22 @@ int path_name_compose(const char *path, const char *name, char *path_name)
 	return -1;
 }
 
-unsigned char get_bl_panel_file_type(int index)
+unsigned char get_bl_file_type(int index)
 {
 	return index < LCD_MAX_DRV ? gbl_file_parse_mem[index].type : PANEL_FILE_INVILD;
 }
 
-void set_bl_panel_file_type(int index, unsigned char type)
-{
-	if (index >= LCD_MAX_DRV) {
-		LCDERR("%s: invalid index %d\n", __func__, index);
-		return;
-	}
-
-	gbl_file_parse_mem[index].type = type;
-}
-
-int set_bl_file_path(int index, const char *str)
+int set_bl_file_path(int index, const char *str, unsigned char type)
 {
 	if (!str)
 		return -1;
-	if (index >= LCD_MAX_DRV)
+	if (index >= LCD_MAX_DRV) {
+		LCDERR("%s: invalid index %d\n", __func__, index);
 		return -1;
+	}
 
 	strlcpy(gbl_file_parse_mem[index].file_path, str, 256);
+	gbl_file_parse_mem[index].type = type;
 	return 0;
 }
 
@@ -474,6 +473,7 @@ void rm_bl_file_path(int index)
 		return;
 
 	*gbl_file_parse_mem[index].file_path = '\0';
+	gbl_file_parse_mem[index].type = PANEL_FILE_INVILD;
 }
 
 unsigned char get_lcd_panel_file_type(int index)
@@ -481,17 +481,7 @@ unsigned char get_lcd_panel_file_type(int index)
 	return index < LCD_MAX_DRV ? glcd_file_parse_mem[index].type : PANEL_FILE_INVILD;
 }
 
-void set_lcd_panel_file_type(int index, unsigned char type)
-{
-	if (index >= LCD_MAX_DRV) {
-		LCDERR("%s: invalid index %d\n", __func__, index);
-		return;
-	}
-
-	glcd_file_parse_mem[index].type = type;
-}
-
-int set_panel_file_path(int index, const char *str)
+int set_panel_file_path(int index, const char *str, unsigned char type)
 {
 	if (!str)
 		return -1;
@@ -499,6 +489,7 @@ int set_panel_file_path(int index, const char *str)
 		return -1;
 
 	strlcpy(glcd_file_parse_mem[index].file_path, str, 256);
+	glcd_file_parse_mem[index].type = type;
 	return 0;
 }
 
@@ -516,6 +507,41 @@ void rm_panel_file_path(int index)
 		return;
 
 	*glcd_file_parse_mem[index].file_path = '\0';
+	glcd_file_parse_mem[index].type = PANEL_FILE_INVILD;
+}
+
+unsigned char get_panel_alt_file_type(int index)
+{
+	return index < LCD_MAX_DRV ? glcd_alt_file_parse_mem[index].type : PANEL_FILE_INVILD;
+}
+
+int set_panel_alt_file_path(int index, const char *str, unsigned char type)
+{
+	if (!str)
+		return -1;
+	if (index >= LCD_MAX_DRV)
+		return -1;
+
+	strlcpy(glcd_alt_file_parse_mem[index].file_path, str, 256);
+	glcd_alt_file_parse_mem[index].type = type;
+	return 0;
+}
+
+const char *get_panel_alt_file_path(int index)
+{
+	if (index >= LCD_MAX_DRV)
+		return NULL;
+
+	return glcd_alt_file_parse_mem[index].file_path;
+}
+
+void rm_panel_alt_file_path(int index)
+{
+	if (index >= LCD_MAX_DRV)
+		return;
+
+	*glcd_alt_file_parse_mem[index].file_path = '\0';
+	glcd_alt_file_parse_mem[index].type = PANEL_FILE_INVILD;
 }
 
 int set_panel_file_parse_mem(int index, void *parse_mem, int size, unsigned char type)

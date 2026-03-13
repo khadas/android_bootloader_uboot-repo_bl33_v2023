@@ -4019,6 +4019,7 @@ int handle_model_sum(void)
 	char model_path[128];
 #ifdef CONFIG_AML_LCD
 	char *file_name, *p;
+	unsigned char file_type = PANEL_FILE_INVILD;
 #endif
 	int i, ret, cnt_max, dbg_env_flag = 1, print_flag;
 
@@ -4073,13 +4074,13 @@ int handle_model_sum(void)
 			ALOGE("%s, %s path error!!!\n", __func__, str);
 			return -1;
 		}
-		set_panel_file_path(i, file_name);
-
 		p = strrchr(file_name, '.');
 		if (p && (!strncmp(p + 1, "ini", 3) || !strncmp(p + 1, "INI", 3)))
-			handle_panel_ini(i);
+			file_type = PANEL_FILE_INI;
 		else //regard as json file, will be parse later
-			set_lcd_panel_file_type(i, PANEL_FILE_JSON);
+			file_type = PANEL_FILE_JSON;
+
+		set_panel_file_path(i, file_name, file_type);
 #endif
 	}
 

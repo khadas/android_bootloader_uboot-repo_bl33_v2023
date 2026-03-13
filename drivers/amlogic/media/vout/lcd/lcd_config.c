@@ -3107,8 +3107,8 @@ lcd_panel_config_load_detect_done:
 			index, func_name, dt_sta, key_valid);
 	}
 	if (lcd_debug_print_flag & LCD_DBG_PR_NORMAL) {
-		LCDPR("[%d]: %s: %d, dt_status:%d, key_valid:%d\n",
-			index, func_name, load, dt_sta, key_valid);
+		LCDPR("[%d]: %s: %d, file_type: %d, dt_status:%d, key_valid:%d\n",
+		      index, func_name, load, file_type, dt_sta, key_valid);
 	}
 	return load;
 }
