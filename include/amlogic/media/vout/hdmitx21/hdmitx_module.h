@@ -42,6 +42,7 @@ struct hdmitx_common {
 	struct hdmitx_hw_common *tx_hw;
 	/*soc limitation config*/
 	u32 res_1080p;
+	u32 hdr_8bit_en;
 	/* efuse ctrl state
 	 * 1 disable the function
 	 * 0 dont disable the function

@@ -281,6 +281,7 @@ static void hdmitx_load_dts_config(struct hdmitx_dev *hdev)
 	int ret;
 	u32 tx_max_frl_rate;
 	u32 max_refreshrate;
+	u32 hdr_8bit_en = 0;
 
 	hdev->tx_common.tx_hw = &hdev->tx_hw.base;
 	struct tx_cap *txcap = &hdev->tx_common.tx_hw->hdmi_tx_cap;
@@ -289,21 +290,22 @@ static void hdmitx_load_dts_config(struct hdmitx_dev *hdev)
 	hdev->enc_idx = 0;
 	/* default */
 	hdev->tx_common.max_refreshrate = 60;
+	hdev->tx_common.hdr_8bit_en = 0;
 	dt_blob = gd->fdt_blob;
 	if (!dt_blob) {
-		printf("ERR: hdmitx: dt_blob is null\n");
+		printf("hdmitx: dt_blob is null\n");
 		return;
 	}
 
 	ret = fdt_check_header(dt_blob);
 	if (ret < 0) {
-		printf("ERR: hdmitx: check dts: %s\n", fdt_strerror(ret));
+		printf("hdmitx: check dts: %s\n", fdt_strerror(ret));
 		return;
 	}
 
 	node = fdt_path_offset(dt_blob, "/amhdmitx");
 	if (node < 0) {
-		printf("ERR: hdmitx: not find /amhdmitx node: %s\n", fdt_strerror(node));
+		printf("hdmitx: not find /amhdmitx node: %s\n", fdt_strerror(node));
 		return;
 	}
 
@@ -382,6 +384,14 @@ static void hdmitx_load_dts_config(struct hdmitx_dev *hdev)
 
 	hdev->vend_name = (char *)fdt_getprop(dt_blob, node, "vendor_name", NULL);
 	hdev->prod_desc = (char *)fdt_getprop(dt_blob, node, "product_desc", NULL);
+
+	propdata = (char *)fdt_getprop(dt_blob, node, "hdr_8bit_en", NULL);
+	if (propdata) {
+		hdr_8bit_en = be32_to_cpup((u32 *)propdata);
+		if (hdr_8bit_en)
+			hdev->tx_common.hdr_8bit_en = hdr_8bit_en;
+	}
+	printf("hdr_8bit_en: %d\n", hdev->tx_common.hdr_8bit_en);
 }
 
 static void amhdmitx_infoframe_init(struct hdmitx_dev *hdev)

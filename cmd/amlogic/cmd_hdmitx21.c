@@ -168,7 +168,7 @@ static void hdmitx_mask_rx_info(struct hdmitx_dev *hdev)
 	 * when current output color depth is 8bit, mask hdr capability
 	 * refer to SWPL-44445 for more detail
 	 */
-	if (hdev->para->cd == COLORDEPTH_24B)
+	if (hdev->para->cd == COLORDEPTH_24B && !hdev->tx_common.hdr_8bit_en)
 		memset(&hdev->RXCap.hdr_info, 0, sizeof(struct hdr_info));
 	/* special tv 422,12bit not support hdr10 */
 	if (hdmitx_find_vendor_shield_hdr(hdev->rawedid)) {
