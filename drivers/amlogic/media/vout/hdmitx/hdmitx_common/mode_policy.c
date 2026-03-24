@@ -1253,6 +1253,7 @@ int32_t meson_mode_get_policy_output(int32_t connector,
     enum meson_mode_policy policy = mp->policy;
     struct meson_policy_out  scene_output_info;
     int32_t dv_support = 0;
+    bool hdr_support = false;
 
     /*
      * check input param
@@ -1291,7 +1292,13 @@ int32_t meson_mode_get_policy_output(int32_t connector,
         strcpy(output->deepcolor, scene_output_info.deepcolor);
         output->amdv_type = scene_output_info.amdv_type;
     } else if (is_hdr_prefer(input) || dv_support != 0) {
-        hdr_scene_process(input, &scene_output_info, policy);
+        hdr_support = hdr_scene_process(input, &scene_output_info, policy);
+        /*
+         * if not find hdr resolution and color space
+         * run sdr policy
+         */
+        if (!hdr_support)
+            sdr_scene_process(input, &scene_output_info, policy);
         strcpy(output->displaymode, scene_output_info.displaymode);
         strcpy(output->deepcolor, scene_output_info.deepcolor);
         if (input->hdr_info.is_amdv_enable)
