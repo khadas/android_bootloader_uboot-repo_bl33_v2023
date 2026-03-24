@@ -146,7 +146,7 @@ static char *lcd_vbyone_pinmux_str[] = {
 
 #if defined(CONFIG_AML_LCD_TCON)
 static char *lcd_tcon_pinmux_str[] = {
-	"none"	         /* 0 */
+	"none",          /* 0 */
 	"tcon_p2p",      /* 1 */
 	"tcon_p2p_usit", /* 2 */
 	"tcon_p2p_off",  /* 3 */
