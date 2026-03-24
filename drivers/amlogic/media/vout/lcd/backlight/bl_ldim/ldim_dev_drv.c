@@ -417,6 +417,8 @@ static int ldim_dev_add_driver(struct aml_ldim_driver_s *ldim_drv)
 #endif
 	} else if (strcmp(dev_drv->name, "global") == 0) {
 		ret = ldim_dev_global_probe(ldim_drv);
+	} else if (strcmp(dev_drv->name, "rgb_ld") == 0) {
+		ret = ldim_dev_rgb_probe(ldim_drv);
 	} else {
 		LDIMERR("invalid device name: %s\n", dev_drv->name);
 		ret = -1;
@@ -473,6 +475,8 @@ static int ldim_dev_remove_driver(struct aml_ldim_driver_s *ldim_drv)
 #endif
 	} else if (strcmp(dev_drv->name, "global") == 0) {
 		ldim_dev_global_remove(ldim_drv);
+	} else if (strcmp(dev_drv->name, "rgb_ld") == 0) {
+		ldim_dev_rgb_remove(ldim_drv);
 	} else {
 		LDIMERR("invalid device name: %s\n", dev_drv->name);
 	}
@@ -488,6 +492,7 @@ int aml_ldim_device_probe(struct udevice *dev)
 	struct aml_ldim_driver_s *ldim_drv = aml_ldim_get_driver();
 	char *dt_addr = lcd_get_dt_addr();
 	int ret = 0;
+	int size;
 
 	if (!ldim_drv)
 		return -1;
@@ -538,11 +543,15 @@ int aml_ldim_device_probe(struct udevice *dev)
 	dev_drv->index = ldim_drv->config.dev_index;
 	dev_drv->bl_row = ldim_drv->config.row;
 	dev_drv->bl_col = ldim_drv->config.col;
+	dev_drv->rgb = ldim_drv->config.rgb;
 	dev_drv->zone_num = dev_drv->bl_row * dev_drv->bl_col;
-	dev_drv->bl_mapping = malloc(dev_drv->zone_num * 2 * sizeof(unsigned short));
+	size = dev_drv->zone_num;
+	if (dev_drv->rgb)
+		size = dev_drv->zone_num * 3;
+	dev_drv->bl_mapping = malloc(size * 2 * sizeof(unsigned short));
 	if (!dev_drv->bl_mapping)
 		goto ldim_dev_probe_func_fail0;
-	memset(dev_drv->bl_mapping, 0, dev_drv->zone_num * 2 * sizeof(unsigned short));
+	memset(dev_drv->bl_mapping, 0, size * 2 * sizeof(unsigned short));
 
 #ifdef CONFIG_OF_LIBFDT
 	if (!dt_addr) {

@@ -217,6 +217,8 @@ static int ldim_config_load_from_json(struct aml_ldim_driver_s *ldim_drv)
 		return -1;
 	}
 
+	ldim_drv->config.rgb = json_get_obj_u32(jsp, parent, "rgb", 0);
+
 	parent = json_get_object_child(jsp, parent, "row_col");
 	if (!parent)
 		return -1;
@@ -224,8 +226,9 @@ static int ldim_config_load_from_json(struct aml_ldim_driver_s *ldim_drv)
 	ldim_drv->config.row = json_get_arr_u32(jsp, parent, 0, 0);
 	ldim_drv->config.col = json_get_arr_u32(jsp, parent, 1, 0);
 	ldim_drv->config.dev_index = 0;
-	LDIMPR("%s dev_index:%d,  row:%d, col: %d\n",
-	       __func__, ldim_drv->config.dev_index, ldim_drv->config.row, ldim_drv->config.col);
+	LDIMPR("%s dev_index:%d,  row:%d, col: %d, rgb:%d\n",
+	       __func__, ldim_drv->config.dev_index,
+		   ldim_drv->config.row, ldim_drv->config.col, ldim_drv->config.rgb);
 
 	return 0;
 }
@@ -314,14 +317,17 @@ int aml_ldim_probe(struct aml_bl_drv_s *bdrv, char *dt_addr, int child_offset,
 		return -1;
 	}
 
-	LDIMPR("get bl_zone row = %d, col = %d, dev_index = %d\n",
-	       ldim_driver->config.row, ldim_driver->config.col, ldim_driver->config.dev_index);
+	LDIMPR("get bl_zone row = %d, col = %d, dev_index = %d, rgb=%d\n",
+	       ldim_driver->config.row, ldim_driver->config.col,
+		   ldim_driver->config.dev_index, ldim_driver->config.rgb);
 
 	ret = uclass_get_device_by_name(UCLASS_MISC, "local_dimming_device", &ldim_dev);
 	if (ret)
 		LDIMERR("get ldim_dev device failed\n");
 
 	size = ldim_driver->config.row * ldim_driver->config.col;
+	if (ldim_driver->config.rgb)
+		size = size * 3;
 	ldim_driver->bl_matrix = (unsigned short *)malloc(sizeof(unsigned short) * size);
 	if (!ldim_driver->bl_matrix) {
 		LDIMERR("bl_matrix malloc error\n");

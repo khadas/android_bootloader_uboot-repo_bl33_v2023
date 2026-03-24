@@ -29,6 +29,7 @@ struct ldim_config_s {
 	unsigned char row;
 	unsigned char col;
 	unsigned char dev_index;
+	unsigned char rgb;
 };
 
 #define LDIM_SPI_NAME_MAX    30
@@ -86,11 +87,13 @@ struct ldim_dev_driver_s {
 	int en_gpio_on;
 	int en_gpio_off;
 	int lamp_err_gpio;
+	int ctrl_gpio[16];
 	unsigned char fault_check;
 	unsigned char write_check;
 	unsigned char pinmux_flag;
 	unsigned char chip_cnt;
 
+	unsigned int rgb;
 	unsigned int bl_row;
 	unsigned int bl_col;
 	unsigned int dim_min;

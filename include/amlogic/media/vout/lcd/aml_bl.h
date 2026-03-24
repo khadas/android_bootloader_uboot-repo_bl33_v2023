@@ -69,7 +69,7 @@ enum bl_off_policy_e {
 #define BL_FREQ_DEFAULT		1000 /* unit: HZ */
 #define BL_FREQ_VS_DEFAULT	2    /* multiple 2 of vfreq */
 
-#define BL_GPIO_NUM_MAX		6
+#define BL_GPIO_NUM_MAX		16
 #define BL_INDEX_INVALID        0xff
 
 struct bl_pwm_config_s {
