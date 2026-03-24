@@ -101,6 +101,7 @@
 	"dv_fw_dir=/reserved/firmware/dovi_fw.bin\0"\
 	"hdr_policy=0\0"\
 	"scan_info=3\0"\
+	"model_name=PID1\0"\
 	"frac_rate_policy=1\0"\
 
 #ifndef CONFIG_PXP_DDR
