@@ -250,6 +250,13 @@ static const char* MODE_RESOLUTION_FIRST[] = {
     MODE_640x480P,
     MODE_480P,
     MODE_576P,
+    /*
+     * for hdmi1.4 certification 7-16/7-17/7-18
+     * edid only support 1080p30hz/25hz/24hz
+     */
+    MODE_1080P24HZ,
+    MODE_1080P25HZ,
+    MODE_1080P30HZ,
     MODE_720P50HZ,
     MODE_720P,
     MODE_1080P50HZ,
@@ -325,6 +332,13 @@ static const char* MODE_FRAMERATE_FIRST[] = {
     MODE_640x480P,
     MODE_480P,
     MODE_576P,
+    /*
+     * for hdmi1.4 certification 7-16/7-17/7-18
+     * edid only support 1080p30hz/25hz/24hz
+     */
+    MODE_1080P24HZ,
+    MODE_1080P25HZ,
+    MODE_1080P30HZ,
     MODE_720P50HZ,
     MODE_720P,
     MODE_4K2K24HZ,
