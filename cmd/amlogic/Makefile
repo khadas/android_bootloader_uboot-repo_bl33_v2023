@@ -194,3 +194,4 @@ obj-$(CONFIG_MEASUREMENT_BOOT_TIME) += profile.o
 obj-$(CONFIG_AMPK) += cmd_ampk.o
 obj-y += cmd_smc.o
 obj-$(CONFIG_CMD_WATCHKEY) += cmd_watchkey.o
+obj-$(CONFIG_CMD_SECINFO) += cmd_secinfo.o

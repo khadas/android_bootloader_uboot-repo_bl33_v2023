@@ -56,4 +56,16 @@ int set_successful_boot(void);
 void set_avb_parts(const char *partname, uint8_t *addr, size_t length);
 u64 get_size_avb_footer(const char *partname);
 int avb_verify_single(const char *part_name);
+
+extern int pubrsa_keysize;
+int pubrsa_keysize __weak;
+static inline void set_pubrsa_keysize(int keysize)
+{
+	pubrsa_keysize = keysize;
+}
+
+static inline int get_pubrsa_keysize(void)
+{
+	return pubrsa_keysize;
+}
 #endif /* LIBAVB_H_ */

@@ -7,7 +7,8 @@
 #include <command.h>
 #include <env.h>
 #include <malloc.h>
-#include <../lib/libavb/libavb.h>
+//#include <../lib/libavb/libavb.h>
+#include <amlogic/libavb/libavb.h>
 
 typedef struct AvbRSAPublicKey {
 	uint32_t key_num_bits;
@@ -39,7 +40,6 @@ typedef struct __scs_pubrsa_key {
 } scs_pubrsa_key_t;
 
 extern scs_pubrsa_key_t __scs_bl33_devkey;
-extern int pubrsa_keysize;
 
 static int convert_fipkey_to_avbkey(scs_pubrsa_key_t *rsapub, AvbRSAPublicKey *avb_key)
 {
@@ -66,7 +66,7 @@ static int convert_fipkey_to_avbkey(scs_pubrsa_key_t *rsapub, AvbRSAPublicKey *a
 		return -1;
 	}
 
-	pubrsa_keysize = rsapub->pubrsa_key.nword32;
+	set_pubrsa_keysize(rsapub->pubrsa_key.nword32);
 	avb_key->key_num_bits = avb_htobe32(rsapub->pubrsa_key.nword32 * sizeof(uint32_t) * 8);
 	memcpy(&n0inv_tmp, rsapub->pubrsa_key.ninv128, sizeof(n0inv_tmp));
 	avb_key->n0inv = avb_htobe32(n0inv_tmp);
