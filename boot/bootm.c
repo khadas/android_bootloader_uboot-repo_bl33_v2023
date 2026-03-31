@@ -1002,6 +1002,7 @@ int do_bootm_states(struct cmd_tbl *cmdtp, int flag, int argc,
 #ifdef CONFIG_CMD_MEMTAG
 	run_command("memtag check", 0);
 #endif
+	run_command("secinfo", 0);
 #endif
 
 	/* From now on, we need the OS boot function */
