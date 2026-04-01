@@ -45,6 +45,8 @@ extern efuse_obj_field_t efuse_field;
 #define GPT_OFFSET              0x3DFE00
 #define DTS_GPT_OFFSET          0x3E0000
 
+#define BOOTLOADER_CHECK_SIZE  2048
+
 #ifdef CONFIG_BOOTLOADER_CONTROL_BLOCK
 
 // Spaces used by misc partition are as below:
@@ -521,6 +523,7 @@ static bool boot_info_save(bootloader_control *info, char *miscbuf)
 
 static int check_bootloader(int slot)
 {
+	int i = 0;
 	int iRet = 0;
 	int ret = 0;
 	unsigned char *buffer_src = NULL;
@@ -564,6 +567,17 @@ static int check_bootloader(int slot)
 		printf("Fail read boot1\n");
 		goto exit;
 	}
+
+	for (i = 0; i < BOOTLOADER_CHECK_SIZE; i++) {
+		if (buffer_src[i] != 0x00)
+			break;
+	}
+
+	if (i == BOOTLOADER_CHECK_SIZE) {
+		printf("%s header 2048 is all zero, skip\n", back_partname);
+		goto exit;
+	}
+
 	sha1_csum(buffer_src + 512, capacity_boot - 512, gensum0);
 
 	memset(buffer_src, 0, capacity_boot);
@@ -1077,6 +1091,13 @@ static int do_CheckUbootState
 	} else if (strcmp(argv[1], "0") == 0) {
 		check_bootloader(0);
 	} else if (strcmp(argv[1], "boot1") == 0) {
+		char *bootloaderindex = NULL;
+
+		bootloaderindex = env_get("forUpgrade_bootloaderIndex");
+		/*if boot from boot1, means boot0 is bab, don't need to check uboot state*/
+		if (bootloaderindex && (strcmp(bootloaderindex, "2") == 0))
+			return 0;
+
 		active_slot = get_active_slot(info);
 		if (active_slot == 1)
 			backup_slot = 0;
