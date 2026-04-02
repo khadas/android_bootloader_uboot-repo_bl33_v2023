@@ -260,7 +260,7 @@ static int ldim_dev_get_config_from_dts(struct ldim_dev_driver_s *dev_drv,
 				bl_pwm->pwm_freq = 1;
 			else
 				bl_pwm->pwm_freq = 60;
-			bl_pwm->pwm_duty = 50;
+			bl_pwm->pwm_duty_dft = 50;
 			bl_pwm->pwm_phase = 0;
 		} else {
 			bl_pwm->pwm_method = be32_to_cpup((u32 *)propdata);
@@ -272,8 +272,10 @@ static int ldim_dev_get_config_from_dts(struct ldim_dev_driver_s *dev_drv,
 				bl_pwm->pwm_freq = temp;
 				bl_pwm->pwm_phase = 0;
 			}
-			bl_pwm->pwm_duty = be32_to_cpup((((u32 *)propdata) + 2));
+			bl_pwm->pwm_duty_dft = be32_to_cpup((((u32 *)propdata) + 2));
 		}
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 		if (bl_pwm->pwm_port == BL_PWM_VS) {
 			if (bl_pwm->pwm_freq > 8) {
 				LDIMERR("pwm_vs wrong freq %d\n", bl_pwm->pwm_freq);
@@ -283,7 +285,8 @@ static int ldim_dev_get_config_from_dts(struct ldim_dev_driver_s *dev_drv,
 			if (bl_pwm->pwm_freq > XTAL_HALF_FREQ_HZ)
 				bl_pwm->pwm_freq = XTAL_HALF_FREQ_HZ;
 		}
-		LDIMPR("get ldim_pwm pol = %d, freq = %d, default duty = %d%%, phase=%d\n",
+		bl_pwm_config_init(bl_pwm);
+		LDIMPR("get ldim_pwm pol=%d, freq=%d, duty=%d, phase=%d\n",
 		       bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_duty, bl_pwm->pwm_phase);
 	}
 
@@ -305,9 +308,7 @@ static int ldim_dev_get_config_from_dts(struct ldim_dev_driver_s *dev_drv,
 				bl_pwm->pwm_freq = 1;
 			else
 				bl_pwm->pwm_freq = 60;
-			bl_pwm->pwm_duty_max = 100;
-			bl_pwm->pwm_duty_min = 20;
-			bl_pwm->pwm_duty = 50;
+			bl_pwm->pwm_duty_dft = 50;
 			bl_pwm->pwm_phase = 0;
 		} else {
 			bl_pwm->pwm_method = be32_to_cpup((u32 *)propdata);
@@ -321,14 +322,16 @@ static int ldim_dev_get_config_from_dts(struct ldim_dev_driver_s *dev_drv,
 			}
 			bl_pwm->pwm_duty_max = be32_to_cpup((((u32 *)propdata) + 2));
 			bl_pwm->pwm_duty_min = be32_to_cpup((((u32 *)propdata) + 3));
-			bl_pwm->pwm_duty = be32_to_cpup((((u32 *)propdata) + 4));
+			bl_pwm->pwm_duty_dft = be32_to_cpup((((u32 *)propdata) + 4));
 		}
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 		if (bl_pwm->pwm_freq > XTAL_HALF_FREQ_HZ)
 			bl_pwm->pwm_freq = XTAL_HALF_FREQ_HZ;
-		LDIMPR("get analog_pwm pol = %d, freq = %d, duty_max = %d%%\n",
-		       bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_duty_max);
-		LDIMPR("duty_min = %d%%, default duty = %d%%, phase=%d\n",
-		       bl_pwm->pwm_duty_min, bl_pwm->pwm_duty, bl_pwm->pwm_phase);
+		bl_pwm_config_init(bl_pwm);
+		LDIMPR("get analog_pwm pol=%d, freq=%d, duty=%d [%d~%d], phase=%d\n",
+		       bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_duty,
+		       bl_pwm->pwm_duty_min, bl_pwm->pwm_duty_max, bl_pwm->pwm_phase);
 	}
 
 	propdata = (char *)fdt_getprop(dt_addr, child_offset, "ldim_pwm_pinmux_sel", NULL);
@@ -614,10 +617,11 @@ static int ldim_dev_get_config_from_ukey(struct ldim_dev_driver_s *dev_drv)
 				((*(p + LCD_UKEY_LDIM_DEV_PWM_VS_FREQ + 3)) << 24));
 			bl_pwm->pwm_phase = 0;
 		}
-		bl_pwm->pwm_duty =
+		bl_pwm->pwm_duty_dft =
 			(*(p + LCD_UKEY_LDIM_DEV_PWM_VS_DUTY) |
 			((*(p + LCD_UKEY_LDIM_DEV_PWM_VS_DUTY + 1)) << 8));
-
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 		if (bl_pwm->pwm_port == BL_PWM_VS) {
 			if (bl_pwm->pwm_freq > 4) {
 				LDIMERR("pwm_vs wrong freq %d\n", bl_pwm->pwm_freq);
@@ -627,7 +631,8 @@ static int ldim_dev_get_config_from_ukey(struct ldim_dev_driver_s *dev_drv)
 			if (bl_pwm->pwm_freq > XTAL_HALF_FREQ_HZ)
 				bl_pwm->pwm_freq = XTAL_HALF_FREQ_HZ;
 		}
-		LDIMPR("get ldim_pwm pol = %d, freq = %d, dft duty = %d%%, phase=%d\n",
+		bl_pwm_config_init(bl_pwm);
+		LDIMPR("get ldim_pwm pol=%d, freq=%d, duty=%d, phase=%d\n",
 		       bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_duty, bl_pwm->pwm_phase);
 	}
 
@@ -651,23 +656,24 @@ static int ldim_dev_get_config_from_ukey(struct ldim_dev_driver_s *dev_drv)
 				((*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_FREQ + 3)) << 24));
 			bl_pwm->pwm_phase = 0;
 		}
-		bl_pwm->pwm_duty =
-			(*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_DUTY) |
-			((*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_DUTY + 1)) << 8));
 		bl_pwm->pwm_duty_max =
 			(*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_ATTR_0) |
 			((*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_ATTR_0 + 1)) << 8));
 		bl_pwm->pwm_duty_min =
 			(*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_ATTR_1) |
 			((*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_ATTR_1 + 1)) << 8));
+		bl_pwm->pwm_duty_dft =
+			(*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_DUTY) |
+			((*(p + LCD_UKEY_LDIM_DEV_PWM_ADJ_DUTY + 1)) << 8));
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 
 		if (bl_pwm->pwm_freq > XTAL_HALF_FREQ_HZ)
 			bl_pwm->pwm_freq = XTAL_HALF_FREQ_HZ;
-		LDIMPR("get analog_pwm pol = %d, freq = %d\n",
-		       bl_pwm->pwm_method, bl_pwm->pwm_freq);
-		LDIMPR("duty max = %d%%, min = %d%%, default = %d%%, phase=%d\n",
-		       bl_pwm->pwm_duty_max, bl_pwm->pwm_duty_min,
-		       bl_pwm->pwm_duty, bl_pwm->pwm_phase);
+		bl_pwm_config_init(bl_pwm);
+		LDIMPR("get analog_pwm pol=%d, freq=%d, duty=%d [%d~%d], phase=%d\n",
+		       bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_duty,
+		       bl_pwm->pwm_duty_min, bl_pwm->pwm_duty_max, bl_pwm->pwm_phase);
 	}
 
 	str = (const char *)(p + LCD_UKEY_LDIM_DEV_PINMUX_SEL);
@@ -1022,14 +1028,16 @@ int ldim_dev_get_config_from_json(struct ldim_dev_driver_s *dev_drv)
 				bl_pwm->pwm_duty_min = json_get_arr_u32(jsp, child3, 0, 0);
 				bl_pwm->pwm_duty_max = json_get_arr_u32(jsp, child3, 1, 4095);
 			}
-			bl_pwm->pwm_duty = json_get_obj_u32(jsp, child2, "duty",
-							    bl_pwm->pwm_duty_min);
+			bl_pwm->pwm_duty_dft = json_get_obj_u32(jsp, child2, "duty",
+								bl_pwm->pwm_duty_min);
+			bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+			bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 
 			bl_pwm_config_init(bl_pwm);
 
-			LDIMPR("get pwm[%d] pol = %d, freq = %d, phase = %d, duty:%d(%d ~ %d)\n",
-				i, bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_phase,
-				bl_pwm->pwm_duty, bl_pwm->pwm_duty_min, bl_pwm->pwm_duty_max);
+			LDIMPR("get pwm[%d] pol=%d, freq=%d, phase=%d, duty=%d [%d~%d]\n",
+			       i, bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_phase,
+			       bl_pwm->pwm_duty, bl_pwm->pwm_duty_min, bl_pwm->pwm_duty_max);
 		}
 	}
 
@@ -1328,7 +1336,9 @@ int ldim_dev_get_config_from_ini(struct ldim_dev_driver_s *dev_drv)
 			bl_pwm->pwm_freq = lcd_ini_get_val(inip, psec, "pwm_vs_freq", 0);
 			bl_pwm->pwm_phase = 0;
 		}
-		bl_pwm->pwm_duty = lcd_ini_get_val(inip, psec, "pwm_vs_duty", 0);
+		bl_pwm->pwm_duty_dft = lcd_ini_get_val(inip, psec, "pwm_vs_duty", 0);
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 
 		if (bl_pwm->pwm_port == BL_PWM_VS) {
 			if (bl_pwm->pwm_freq > 4) {
@@ -1339,7 +1349,8 @@ int ldim_dev_get_config_from_ini(struct ldim_dev_driver_s *dev_drv)
 			if (bl_pwm->pwm_freq > XTAL_HALF_FREQ_HZ)
 				bl_pwm->pwm_freq = XTAL_HALF_FREQ_HZ;
 		}
-		LDIMPR("get ldim_pwm pol = %d, freq = %d, dft duty = %d%%, phase=%d\n",
+		bl_pwm_config_init(bl_pwm);
+		LDIMPR("get ldim_pwm pol=%d, freq=%d, duty=%d, phase=%d\n",
 		       bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_duty, bl_pwm->pwm_phase);
 	}
 
@@ -1358,17 +1369,18 @@ int ldim_dev_get_config_from_ini(struct ldim_dev_driver_s *dev_drv)
 			bl_pwm->pwm_freq = lcd_ini_get_val(inip, psec, "pwm_adj_freq", 0);
 			bl_pwm->pwm_phase = 0;
 		}
-		bl_pwm->pwm_duty = lcd_ini_get_val(inip, psec, "pwm_adj_duty", 0);
-		bl_pwm->pwm_duty_max = lcd_ini_get_val(inip, psec, "pwm_adj_attr_0", 0);
+		bl_pwm->pwm_duty_max = lcd_ini_get_val(inip, psec, "pwm_adj_attr_0", 4095);
 		bl_pwm->pwm_duty_min = lcd_ini_get_val(inip, psec, "pwm_adj_attr_1", 0);
+		bl_pwm->pwm_duty_dft = lcd_ini_get_val(inip, psec, "pwm_adj_duty", 0);
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 
 		if (bl_pwm->pwm_freq > XTAL_HALF_FREQ_HZ)
 			bl_pwm->pwm_freq = XTAL_HALF_FREQ_HZ;
-		LDIMPR("get analog_pwm pol = %d, freq = %d\n",
-			bl_pwm->pwm_method, bl_pwm->pwm_freq);
-		LDIMPR("duty max = %d%%, min = %d%%, default = %d%%, phase=%d\n",
-			bl_pwm->pwm_duty_max,
-			bl_pwm->pwm_duty_min, bl_pwm->pwm_duty, bl_pwm->pwm_phase);
+		bl_pwm_config_init(bl_pwm);
+		LDIMPR("get analog_pwm pol=%d, freq=%d, duty=%d [%d~%d], phase=%d\n",
+		       bl_pwm->pwm_method, bl_pwm->pwm_freq, bl_pwm->pwm_duty,
+		       bl_pwm->pwm_duty_min, bl_pwm->pwm_duty_max, bl_pwm->pwm_phase);
 	}
 
 	str = lcd_ini_get_str(inip, psec, "pinmux_sel", "invalid");

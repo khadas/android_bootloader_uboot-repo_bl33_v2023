@@ -21,9 +21,6 @@
 #include "../lcd_reg.h"
 #include "env.h"
 
-#define PWM_STR_MAX 32
-char pwm_str[PWM_STR_MAX];
-
 struct bl_method_match_s {
 	const char *name;
 	enum bl_ctrl_method_e type;
@@ -53,10 +50,50 @@ static const char *bl_method_type_to_str(int type)
 	return str;
 }
 
+static void bl_pwm_info_dump(struct aml_bl_drv_s *bdrv, struct bl_pwm_config_s *bl_pwm,
+			     const char *tag)
+{
+	if (!bl_pwm)
+		return;
+
+	BLPR("%s_index     = %d\n", tag, bl_pwm->index);
+	BLPR("%s_method    = %d\n", tag, bl_pwm->pwm_method);
+	BLPR("%s_port      = %s(0x%x)\n",
+	     tag, bl_pwm_num_to_str(bl_pwm->pwm_port), bl_pwm->pwm_port);
+	BLPR("%s_level_range = %d~%d(in:%d~%d)\n",
+	     tag, bl_pwm->bl_level_min, bl_pwm->bl_level_max,
+	      bl_bri_level_output_scale(bdrv, bl_pwm->bl_level_min),
+	      bl_bri_level_output_scale(bdrv, bl_pwm->bl_level_max));
+	BLPR("%s_duty_range  = %d~%d(in:%d~%d)\n",
+	     tag, bl_pwm->pwm_duty_min, bl_pwm->pwm_duty_max,
+	     bl_pwm_duty_output_scale(bdrv, bl_pwm->pwm_duty_min),
+	     bl_pwm_duty_output_scale(bdrv, bl_pwm->pwm_duty_max));
+	BLPR("%s_duty_dft    = %d(in:%d)\n",
+	     tag, bl_pwm->pwm_duty_dft,
+	     bl_pwm_duty_output_scale(bdrv, bl_pwm->pwm_duty_dft));
+	BLPR("%s_duty        = %d(in:%d)\n",
+	     tag, bl_pwm->pwm_duty,
+	     bl_pwm_duty_output_scale(bdrv, bl_pwm->pwm_duty));
+	BLPR("%s_cnt         = %u\n", tag, bl_pwm->pwm_cnt);
+	BLPR("%s_value       = %d\n", tag, bl_pwm->pwm_value);
+	if (bl_pwm->pwm_port == BL_PWM_VS) {
+		BLPR("%s_freq      = %d x vfreq\n", tag, bl_pwm->pwm_freq);
+		BLPR("%s_phase     = %d\n", tag, bl_pwm->pwm_phase);
+		bl_pwm_vs_reg_dump();
+	} else {
+		BLPR("%s_freq      = %uHz\n", tag, bl_pwm->pwm_freq);
+		BLPR("%s_pre_div   = %u\n", tag, bl_pwm->pwm_pre_div);
+		bl_pwm_reg_print(bl_pwm);
+	}
+	BLPR("%s_gpio      = %s(%d)\n",
+	     tag, bdrv->config.gpio_name[bl_pwm->pwm_gpio], bl_pwm->pwm_gpio);
+	BLPR("%s_gpio_off  = %d\n", tag, bl_pwm->pwm_gpio_off);
+}
+
 void bl_config_print(struct aml_bl_drv_s *bdrv)
 {
 	struct bl_config_s *bconf = &bdrv->config;
-	struct bl_pwm_config_s *bl_pwm;
+	char tag_str[8];
 	int i;
 #ifdef CONFIG_AML_LCD_BL_LDIM
 	struct aml_ldim_driver_s *ldim_drv;
@@ -72,166 +109,49 @@ void bl_config_print(struct aml_bl_drv_s *bdrv)
 
 	BLPR("name: %s\n", bconf->name);
 	BLPR("method: %d\n", bconf->method);
-
-	BLPR("level_default     = %d\n", bconf->level_default);
-	BLPR("level_min         = %d\n", bconf->level_min);
-	BLPR("level_max         = %d\n", bconf->level_max);
-	BLPR("level_mid         = %d\n", bconf->level_mid);
-	BLPR("level_mid_mapping = %d\n", bconf->level_mid_mapping);
-	BLPR("level             = %d\n", bdrv->level);
-
-	BLPR("en_gpio           = %s(%d)\n",
+	BLPR("en_gpio       = %s(%d)\n",
 	     bconf->en_gpio >= BL_GPIO_NUM_MAX ? "none" : bconf->gpio_name[bconf->en_gpio],
 	     bconf->en_gpio);
-	BLPR("en_gpio_on        = %d\n", bconf->en_gpio_on);
-	BLPR("en_gpio_off       = %d\n", bconf->en_gpio_off);
-	BLPR("bl_pinmux_sel     = %s\n", bconf->pinmux_name);
+	BLPR("en_gpio_on    = %d\n", bconf->en_gpio_on);
+	BLPR("en_gpio_off   = %d\n", bconf->en_gpio_off);
+	BLPR("bl_pinmux_sel = %s\n", bconf->pinmux_name);
 	/* check if factory test */
 	if (bdrv->factory_bl_on_delay >= 0)
-		BLPR("factory test pwr_on_dly = %d\n", bdrv->factory_bl_on_delay);
+		BLPR("factory pwr_on_dly = %d\n", bdrv->factory_bl_on_delay);
 	else
 		BLPR("pwr_on_dly  = %d\n", bconf->power_on_delay);
 	BLPR("pwr_off_dly = %d\n\n", bconf->power_off_delay);
 	BLPR("bl_hold_on  = %d\n", bconf->bl_hold_on);
+	BLPR("en_sequence_reverse = %d\n", bconf->en_sequence_reverse);
+
+	BLPR("level_in_scale = %d\n", bconf->level_in_scale);
+	BLPR("level_range = %d~%d\n", bconf->level_min, bconf->level_max);
+
 	switch (bconf->method) {
 	case BL_CTRL_PWM:
-		if (bconf->bl_pwm) {
-			bl_pwm = bconf->bl_pwm;
-			BLPR("pwm_index     = %d\n", bl_pwm->index);
-			BLPR("pwm_method    = %d\n", bl_pwm->pwm_method);
-			BLPR("pwm_port      = %s(0x%x)\n",
-			     bl_pwm_num_to_str(bl_pwm->pwm_port), bl_pwm->pwm_port);
-			BLPR("bl_level_max      = %d\n", bl_pwm->bl_level_max);
-			BLPR("bl_level_min      = %d\n", bl_pwm->bl_level_min);
-			BLPR("bl_level          = %d\n", bl_pwm->bl_level);
-			if (bl_pwm->pwm_port == BL_PWM_VS) {
-				BLPR("pwm_freq      = %d x vfreq\n", bl_pwm->pwm_freq);
-				BLPR("pwm_phase     = %d\n", bl_pwm->pwm_phase);
-				BLPR("pwm_cnt       = %u\n", bl_pwm->pwm_cnt);
-				BLPR("pwm_duty      = %d\n", bl_pwm->pwm_duty);
-				BLPR("pwm_reg0      = 0x%08x\n", lcd_vcbus_read(VPU_VPU_PWM_V0));
-				BLPR("pwm_reg1      = 0x%08x\n", lcd_vcbus_read(VPU_VPU_PWM_V1));
-				BLPR("pwm_reg2      = 0x%08x\n", lcd_vcbus_read(VPU_VPU_PWM_V2));
-				BLPR("pwm_reg3      = 0x%08x\n", lcd_vcbus_read(VPU_VPU_PWM_V3));
-			} else {
-				BLPR("pwm_freq      = %uHz\n", bl_pwm->pwm_freq);
-				BLPR("pwm_cnt       = %u\n", bl_pwm->pwm_cnt);
-				BLPR("pwm_pre_div   = %u\n", bl_pwm->pwm_pre_div);
-				BLPR("pwm_duty      = %d\n", bl_pwm->pwm_duty);
-				bl_pwm_reg_print(bl_pwm);
-			}
-			BLPR("pwm_duty_range= %d\n", bl_pwm->pwm_duty_range);
-			BLPR("pwm_duty_max  = %d\n", bl_pwm->pwm_duty_max);
-			BLPR("pwm_duty_min  = %d\n", bl_pwm->pwm_duty_min);
-			BLPR("pwm_gpio      = %s(%d)\n",
-			     bconf->gpio_name[bl_pwm->pwm_gpio], bl_pwm->pwm_gpio);
-			BLPR("pwm_gpio_off  = %d\n", bl_pwm->pwm_gpio_off);
-		}
-		BLPR("pwm_on_delay  = %d\n", bconf->pwm_on_delay);
-		BLPR("pwm_off_delay = %d\n", bconf->pwm_off_delay);
-		BLPR("en_sequence_reverse = %d\n", bconf->en_sequence_reverse);
+	case BL_CTRL_PWM_COMBO:
+	case BL_CTRL_PWM_ARRAY:
+		BLPR("pwm_on_off_dly     = %d,%d\n", bconf->pwm_on_delay, bconf->pwm_off_delay);
+		BLPR("pwm_duty_in_scale  = %d\n", bconf->pwm_duty_in_scale);
+		BLPR("pwm_mapping_method = %d\n", bconf->pwm_mapping_method);
+		break;
+	default:
+		break;
+	}
+
+	switch (bconf->method) {
+	case BL_CTRL_PWM:
+		bl_pwm_info_dump(bdrv, bconf->bl_pwm, "pwm");
 		break;
 	case BL_CTRL_PWM_COMBO:
-		if (bconf->bl_pwm_combo0) {
-			bl_pwm = bconf->bl_pwm_combo0;
-			BLPR("pwm_combo0_index    = %d\n", bl_pwm->index);
-			BLPR("pwm_combo0_method   = %d\n", bl_pwm->pwm_method);
-			BLPR("pwm_combo0_port     = %s(0x%x)\n",
-			     bl_pwm_num_to_str(bl_pwm->pwm_port), bl_pwm->pwm_port);
-			BLPR("combo0_bl_level_max = %d\n", bl_pwm->bl_level_max);
-			BLPR("combo0_bl_level_min = %d\n", bl_pwm->bl_level_min);
-			BLPR("combo0_bl_level     = %d\n", bl_pwm->bl_level);
-			if (bl_pwm->pwm_port == BL_PWM_VS) {
-				BLPR("pwm_combo0_freq  = %d x vfreq\n", bl_pwm->pwm_freq);
-				BLPR("pwm_combo0_phase = %d\n", bl_pwm->pwm_phase);
-				BLPR("pwm_combo0_cnt   = %u\n", bl_pwm->pwm_cnt);
-				BLPR("pwm_combo0_duty  = %d\n", bl_pwm->pwm_duty);
-				BLPR("pwm_combo0_reg0  = 0x%08x\n", lcd_vcbus_read(VPU_VPU_PWM_V0));
-				BLPR("pwm_combo0_reg1  = 0x%08x\n", lcd_vcbus_read(VPU_VPU_PWM_V1));
-				BLPR("pwm_combo0_reg2  = 0x%08x\n", lcd_vcbus_read(VPU_VPU_PWM_V2));
-				BLPR("pwm_combo0_reg3  = 0x%08x\n", lcd_vcbus_read(VPU_VPU_PWM_V3));
-			} else {
-				BLPR("pwm_combo0_freq    = %uHz\n", bl_pwm->pwm_freq);
-				BLPR("pwm_combo0_cnt     = %u\n", bl_pwm->pwm_cnt);
-				BLPR("pwm_combo0_pre_div = %u\n", bl_pwm->pwm_pre_div);
-				BLPR("pwm_combo0_duty    = %d\n", bl_pwm->pwm_duty);
-				bl_pwm_reg_print(bl_pwm);
-			}
-			BLPR("pwm_combo0_duty_range = %d\n", bl_pwm->pwm_duty_range);
-			BLPR("pwm_combo0_duty_max = %d\n", bl_pwm->pwm_duty_max);
-			BLPR("pwm_combo0_duty_min = %d\n", bl_pwm->pwm_duty_min);
-			BLPR("pwm_combo0_gpio     = %s(%d)\n",
-			     bconf->gpio_name[bl_pwm->pwm_gpio], bl_pwm->pwm_gpio);
-			BLPR("pwm_combo0_gpio_off = %d\n", bl_pwm->pwm_gpio_off);
-		}
-		if (bconf->bl_pwm_combo1) {
-			bl_pwm = bconf->bl_pwm_combo1;
-			BLPR("pwm_combo1_index    = %d\n", bl_pwm->index);
-			BLPR("pwm_combo1_method   = %d\n", bl_pwm->pwm_method);
-			BLPR("pwm_combo1_port     = %s(0x%x)\n",
-			     bl_pwm_num_to_str(bl_pwm->pwm_port), bl_pwm->pwm_port);
-			BLPR("combo1_bl_level_max = %d\n", bl_pwm->bl_level_max);
-			BLPR("combo1_bl_level_min = %d\n", bl_pwm->bl_level_min);
-			BLPR("combo1_bl_level     = %d\n", bl_pwm->bl_level);
-			if (bl_pwm->pwm_port == BL_PWM_VS) {
-				BLPR("pwm_combo1_freq    = %d x vfreq\n", bl_pwm->pwm_freq);
-				BLPR("pwm_combo1_phase   = %d\n", bl_pwm->pwm_phase);
-				BLPR("pwm_combo1_cnt     = %u\n", bl_pwm->pwm_cnt);
-				BLPR("bl:pwm_combo1_duty = %d\n", bl_pwm->pwm_duty);
-				BLPR("pwm_combo1_reg0    = 0x%08x\n",
-				     lcd_vcbus_read(VPU_VPU_PWM_V0));
-				BLPR("pwm_combo1_reg1    = 0x%08x\n",
-				     lcd_vcbus_read(VPU_VPU_PWM_V1));
-				BLPR("pwm_combo1_reg2    = 0x%08x\n",
-				     lcd_vcbus_read(VPU_VPU_PWM_V2));
-				BLPR("pwm_combo1_reg3    = 0x%08x\n",
-				     lcd_vcbus_read(VPU_VPU_PWM_V3));
-			} else {
-				BLPR("pwm_combo1_freq    = %uHz\n", bl_pwm->pwm_freq);
-				BLPR("pwm_combo1_cnt     = %u\n", bl_pwm->pwm_cnt);
-				BLPR("pwm_combo1_pre_div = %u\n", bl_pwm->pwm_pre_div);
-				BLPR("pwm_combo1_duty    = %d\n", bl_pwm->pwm_duty);
-
-				bl_pwm_reg_print(bl_pwm);
-			}
-			BLPR("pwm_combo1_duty_range = %d\n", bl_pwm->pwm_duty_range);
-			BLPR("pwm_combo1_duty_max = %d\n", bl_pwm->pwm_duty_max);
-			BLPR("pwm_combo1_duty_min = %d\n", bl_pwm->pwm_duty_min);
-			BLPR("pwm_combo1_gpio     = %s(%d)\n",
-			     bconf->gpio_name[bl_pwm->pwm_gpio], bl_pwm->pwm_gpio);
-			BLPR("pwm_combo1_gpio_off = %d\n", bl_pwm->pwm_gpio_off);
-		}
-		BLPR("pwm_on_delay        = %d\n", bconf->pwm_on_delay);
-		BLPR("pwm_off_delay       = %d\n", bconf->pwm_off_delay);
-		BLPR("en_sequence_reverse = %d\n", bconf->en_sequence_reverse);
+		bl_pwm_info_dump(bdrv, bconf->bl_pwm_combo0, "pwm_0");
+		bl_pwm_info_dump(bdrv, bconf->bl_pwm_combo1, "pwm_1");
 		break;
 	case BL_CTRL_PWM_ARRAY:
 		for (i = 0; i < 4; i++) {
-			if (bconf->bl_pwm_array[i]) {
-				bl_pwm = bconf->bl_pwm_array[i];
-				BLPR("pwm_array[%d]_index    = %d\n", i, bl_pwm->index);
-				BLPR("pwm_array[%d]_method   = %d\n", i, bl_pwm->pwm_method);
-				BLPR("pwm_array[%d]_port     = %s(0x%x)\n",
-				     i, bl_pwm_num_to_str(bl_pwm->pwm_port), bl_pwm->pwm_port);
-				BLPR("array%d_bl_level_max   = %d\n", i, bl_pwm->bl_level_max);
-				BLPR("array%d_bl_level_min   = %d\n", i, bl_pwm->bl_level_min);
-				BLPR("array%d_bl_level       = %d\n", i, bl_pwm->bl_level);
-				BLPR("pwm_array[%d]_freq    = %uHz\n", i, bl_pwm->pwm_freq);
-				BLPR("pwm_array[%d]_cnt     = %u\n", i, bl_pwm->pwm_cnt);
-				BLPR("pwm_array[%d]_pre_div = %u\n", i, bl_pwm->pwm_pre_div);
-				BLPR("pwm_array[%d]_duty    = %d\n", i, bl_pwm->pwm_duty);
-				bl_pwm_reg_print(bl_pwm);
-				BLPR("pwm_array[%d]_duty_range = %d\n", i, bl_pwm->pwm_duty_range);
-				BLPR("pwm_array[%d]_duty_max = %d\n", i, bl_pwm->pwm_duty_max);
-				BLPR("pwm_array[%d]_duty_min = %d\n", i, bl_pwm->pwm_duty_min);
-				BLPR("pwm_array[%d]_gpio     = %s(%d)\n",
-				     i, bconf->gpio_name[bl_pwm->pwm_gpio], bl_pwm->pwm_gpio);
-				BLPR("pwm_array[%d]_gpio_off = %d\n", i, bl_pwm->pwm_gpio_off);
-			}
+			snprintf(tag_str, sizeof(tag_str), "pwm[%d]", i);
+			bl_pwm_info_dump(bdrv, bconf->bl_pwm_array[i], tag_str);
 		}
-		BLPR("pwm_on_delay        = %d\n", bconf->pwm_on_delay);
-		BLPR("pwm_off_delay       = %d\n", bconf->pwm_off_delay);
-		BLPR("en_sequence_reverse = %d\n", bconf->en_sequence_reverse);
 		break;
 #ifdef CONFIG_AML_LCD_BL_LDIM
 	case BL_CTRL_LOCAL_DIMMING:
@@ -260,7 +180,6 @@ void bl_config_print(struct aml_bl_drv_s *bdrv)
 #endif
 
 	default:
-		BLPR("invalid backlight control method\n");
 		break;
 	}
 }
@@ -313,26 +232,11 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 		strlcpy(bconf->pinmux_name, "invalid", BL_NAME_MAX);
 	}
 
-	propdata = (char *)fdt_getprop(dt_addr, child_offset,
-				       "bl_level_default_uboot_kernel", NULL);
+	propdata = (char *)fdt_getprop(dt_addr, child_offset, "bl_level_in_scale", NULL);
 	if (!propdata) {
-		BLERR("failed to get bl_level_default_uboot_kernel\n");
-		bconf->level_default = BL_LEVEL_DEFAULT;
+		bconf->level_in_scale = 255; //BL_LEVEL_FULL_SCALE;
 	} else {
-		bconf->level_default = be32_to_cpup((u32 *)propdata);
-	}
-	propdata = (char *)fdt_getprop(dt_addr, child_offset, "bl_level_attr", NULL);
-	if (!propdata) {
-		BLERR("failed to get bl_level_attr\n");
-		bconf->level_max = BL_LEVEL_MAX;
-		bconf->level_min = BL_LEVEL_MIN;
-		bconf->level_mid = BL_LEVEL_MID;
-		bconf->level_mid_mapping = BL_LEVEL_MID_MAPPED;
-	} else {
-		bconf->level_max = be32_to_cpup((u32 *)propdata);
-		bconf->level_min = be32_to_cpup((((u32 *)propdata) + 1));
-		bconf->level_mid = be32_to_cpup((((u32 *)propdata) + 2));
-		bconf->level_mid_mapping = be32_to_cpup((((u32 *)propdata) + 3));
+		bconf->level_in_scale = be32_to_cpup((u32 *)propdata);
 	}
 
 	propdata = (char *)fdt_getprop(dt_addr, child_offset, "bl_ctrl_method", NULL);
@@ -365,6 +269,17 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	else
 		bconf->en_sequence_reverse = be32_to_cpup((u32 *)propdata);
 
+	propdata = (char *)fdt_getprop(dt_addr, child_offset, "pwm_duty_in_scale", NULL);
+	if (!propdata)
+		bconf->pwm_duty_in_scale = 100;//BL_PWM_DUTY_FULL_SCALE;
+	else
+		bconf->pwm_duty_in_scale = be32_to_cpup((u32 *)propdata);
+	propdata = (char *)fdt_getprop(dt_addr, child_offset, "pwm_mapping_method", NULL);
+	if (!propdata)
+		bconf->pwm_mapping_method = PWM_MAP_RESCALING;
+	else
+		bconf->pwm_mapping_method = be32_to_cpup((u32 *)propdata);
+
 	BLPR("[%d]: config from dts: %s: %s, method: %s(%d), en_seq_rev: %d\n",
 	     bdrv->index, propname, bconf->name,
 	     bl_method_type_to_str(bconf->method),
@@ -388,16 +303,24 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 		bl_pwm->bl_level_max = bconf->level_max;
 		bl_pwm->bl_level_min = bconf->level_min;
 
-		propdata = (char *)fdt_getprop(dt_addr, child_offset,
-					       "bl_pwm_port", NULL);
+		propdata = (char *)fdt_getprop(dt_addr, child_offset, "bl_pwm_port", NULL);
 		if (!propdata) {
 			BLERR("failed to get bl_pwm_port\n");
 			bl_pwm->pwm_port = BL_PWM_MAX;
 		} else {
 			bl_pwm->pwm_port = bl_pwm_str_to_num(propdata);
 		}
-		propdata = (char *)fdt_getprop(dt_addr, child_offset,
-					       "bl_pwm_attr", NULL);
+		propdata = (char *)fdt_getprop(dt_addr, child_offset, "bl_pwm_level_range", NULL);
+		if (!propdata) {
+			bl_pwm->bl_level_max = bconf->level_max;
+			bl_pwm->bl_level_min = bconf->level_min;
+		} else {
+			temp = be32_to_cpup((u32 *)propdata);
+			bl_pwm->bl_level_max = bl_bri_level_input_scale(bdrv, temp);
+			temp = be32_to_cpup((((u32 *)propdata) + 1));
+			bl_pwm->bl_level_min = bl_bri_level_input_scale(bdrv, temp);
+		}
+		propdata = (char *)fdt_getprop(dt_addr, child_offset, "bl_pwm_attr", NULL);
 		if (!propdata) {
 			BLERR("failed to get bl_pwm_attr\n");
 			bl_pwm->pwm_method = BL_PWM_POSITIVE;
@@ -405,8 +328,8 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 				bl_pwm->pwm_freq = BL_FREQ_VS_DEFAULT;
 			else
 				bl_pwm->pwm_freq = BL_FREQ_DEFAULT;
-			bl_pwm->pwm_duty_max = 80;
-			bl_pwm->pwm_duty_min = 20;
+			bl_pwm->pwm_duty_max = 0;
+			bl_pwm->pwm_duty_min = 0;
 			bl_pwm->pwm_phase = 0;
 		} else {
 			bl_pwm->pwm_method = be32_to_cpup((u32 *)propdata);
@@ -418,13 +341,19 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 				bl_pwm->pwm_freq = temp;
 				bl_pwm->pwm_phase = 0;
 			}
-			bl_pwm->pwm_duty_max =
-				be32_to_cpup((((u32 *)propdata) + 2));
-			bl_pwm->pwm_duty_min =
-				be32_to_cpup((((u32 *)propdata) + 3));
+			temp = be32_to_cpup((((u32 *)propdata) + 2));
+			bl_pwm->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, temp);
+			temp = be32_to_cpup((((u32 *)propdata) + 3));
+			bl_pwm->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, temp);
 		}
-		propdata = (char *)fdt_getprop(dt_addr, child_offset,
-					       "bl_pwm_power", NULL);
+		propdata = (char *)fdt_getprop(dt_addr, child_offset, "bl_pwm_duty_dft", NULL);
+		if (!propdata) {
+			bl_pwm->pwm_duty_dft = bl_pwm->pwm_duty_min;
+		} else {
+			temp = be32_to_cpup((u32 *)propdata);
+			bl_pwm->pwm_duty_dft = bl_pwm_duty_input_scale(bdrv, temp);
+		}
+		propdata = (char *)fdt_getprop(dt_addr, child_offset, "bl_pwm_power", NULL);
 		if (!propdata) {
 			BLERR("failed to get bl_pwm_power\n");
 			bl_pwm->pwm_gpio = BL_GPIO_NUM_MAX;
@@ -433,29 +362,26 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			bconf->pwm_off_delay = 10;
 		} else {
 			bl_pwm->pwm_gpio = be32_to_cpup((u32 *)propdata);
-			bl_pwm->pwm_gpio_off =
-				be32_to_cpup((((u32 *)propdata) + 1));
-			bconf->pwm_on_delay =
-				be32_to_cpup((((u32 *)propdata) + 2));
-			bconf->pwm_off_delay =
-				be32_to_cpup((((u32 *)propdata) + 3));
+			bl_pwm->pwm_gpio_off = be32_to_cpup((((u32 *)propdata) + 1));
+			bconf->pwm_on_delay = be32_to_cpup((((u32 *)propdata) + 2));
+			bconf->pwm_off_delay = be32_to_cpup((((u32 *)propdata) + 3));
 		}
-
-		bl_pwm->pwm_duty = bl_pwm->pwm_duty_min;
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 		/* bl_pwm_config_init(bl_pwm); */
 		break;
 	case BL_CTRL_PWM_COMBO:
 		if (!bconf->bl_pwm_combo0) {
-			bconf->bl_pwm_combo0 = (struct bl_pwm_config_s *)
-				malloc(sizeof(struct bl_pwm_config_s));
+			bconf->bl_pwm_combo0 =
+				(struct bl_pwm_config_s *)malloc(sizeof(struct bl_pwm_config_s));
 			if (!bconf->bl_pwm_combo0) {
 				BLERR("bl_pwm_combo0 malloc error\n");
 				return -1;
 			}
 		}
 		if (!bconf->bl_pwm_combo1) {
-			bconf->bl_pwm_combo1 = (struct bl_pwm_config_s *)
-				malloc(sizeof(struct bl_pwm_config_s));
+			bconf->bl_pwm_combo1 =
+				(struct bl_pwm_config_s *)malloc(sizeof(struct bl_pwm_config_s));
 			if (!bconf->bl_pwm_combo1) {
 				free(bconf->bl_pwm_combo0);
 				BLERR("bl_pwm_combo1 struct malloc error\n");
@@ -472,22 +398,22 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 		pwm_combo1->drv_index = bdrv->index;
 
 		propdata = (char *)fdt_getprop(dt_addr, child_offset,
-					       "bl_pwm_combo_level_mapping",
-					       NULL);
+					       "bl_pwm_combo_level_range", NULL);
 		if (!propdata) {
-			BLERR("failed to get bl_pwm_combo_level_mapping\n");
-			pwm_combo0->bl_level_max = BL_LEVEL_MAX;
-			pwm_combo0->bl_level_min = BL_LEVEL_MID;
-			pwm_combo1->bl_level_max = BL_LEVEL_MID;
-			pwm_combo1->bl_level_min = BL_LEVEL_MIN;
+			BLERR("failed to get bl_pwm_combo_level_range\n");
+			pwm_combo0->bl_level_max = bconf->level_max;
+			pwm_combo0->bl_level_min = bconf->level_min;
+			pwm_combo1->bl_level_max = bconf->level_max;
+			pwm_combo1->bl_level_min = bconf->level_min;
 		} else {
-			pwm_combo0->bl_level_max = be32_to_cpup((u32 *)propdata);
-			pwm_combo0->bl_level_min =
-				be32_to_cpup((((u32 *)propdata) + 1));
-			pwm_combo1->bl_level_max =
-				be32_to_cpup((((u32 *)propdata) + 2));
-			pwm_combo1->bl_level_min =
-				be32_to_cpup((((u32 *)propdata) + 3));
+			temp = be32_to_cpup((u32 *)propdata);
+			pwm_combo0->bl_level_max = bl_bri_level_input_scale(bdrv, temp);
+			temp = be32_to_cpup((((u32 *)propdata) + 1));
+			pwm_combo0->bl_level_min = bl_bri_level_input_scale(bdrv, temp);
+			temp = be32_to_cpup((((u32 *)propdata) + 2));
+			pwm_combo1->bl_level_max = bl_bri_level_input_scale(bdrv, temp);
+			temp = be32_to_cpup((((u32 *)propdata) + 3));
+			pwm_combo1->bl_level_min = bl_bri_level_input_scale(bdrv, temp);
 		}
 		propdata = (char *)fdt_getprop(dt_addr, child_offset,
 					       "bl_pwm_combo_port", NULL);
@@ -512,16 +438,16 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 				pwm_combo0->pwm_freq = BL_FREQ_VS_DEFAULT;
 			else
 				pwm_combo0->pwm_freq = BL_FREQ_DEFAULT;
-			pwm_combo0->pwm_duty_max = 80;
-			pwm_combo0->pwm_duty_min = 20;
+			pwm_combo0->pwm_duty_max = 0;
+			pwm_combo0->pwm_duty_min = 0;
 			pwm_combo0->pwm_phase = 0;
 			pwm_combo1->pwm_method = BL_PWM_POSITIVE;
 			if (pwm_combo1->pwm_port == BL_PWM_VS)
 				pwm_combo1->pwm_freq = BL_FREQ_VS_DEFAULT;
 			else
 				pwm_combo1->pwm_freq = BL_FREQ_DEFAULT;
-			pwm_combo1->pwm_duty_max = 80;
-			pwm_combo1->pwm_duty_min = 20;
+			pwm_combo1->pwm_duty_max = 0;
+			pwm_combo1->pwm_duty_min = 0;
 			pwm_combo1->pwm_phase = 0;
 		} else {
 			pwm_combo0->pwm_method = be32_to_cpup((u32 *)propdata);
@@ -533,12 +459,11 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 				pwm_combo0->pwm_freq = temp;
 				pwm_combo0->pwm_phase = 0;
 			}
-			pwm_combo0->pwm_duty_max =
-				be32_to_cpup((((u32 *)propdata) + 2));
-			pwm_combo0->pwm_duty_min =
-				be32_to_cpup((((u32 *)propdata) + 3));
-			pwm_combo1->pwm_method =
-				be32_to_cpup((((u32 *)propdata) + 4));
+			temp = be32_to_cpup((((u32 *)propdata) + 2));
+			pwm_combo0->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, temp);
+			temp = be32_to_cpup((((u32 *)propdata) + 3));
+			pwm_combo0->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, temp);
+			pwm_combo1->pwm_method = be32_to_cpup((((u32 *)propdata) + 4));
 			temp = be32_to_cpup((((u32 *)propdata) + 5));
 			if (pwm_combo1->pwm_port == BL_PWM_VS) {
 				pwm_combo1->pwm_freq = temp & 0xff;
@@ -547,10 +472,21 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 				pwm_combo1->pwm_freq = temp;
 				pwm_combo1->pwm_phase = 0;
 			}
-			pwm_combo1->pwm_duty_max =
-				be32_to_cpup((((u32 *)propdata) + 6));
-			pwm_combo1->pwm_duty_min =
-				be32_to_cpup((((u32 *)propdata) + 7));
+			temp = be32_to_cpup((((u32 *)propdata) + 6));
+			pwm_combo1->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, temp);
+			temp = be32_to_cpup((((u32 *)propdata) + 7));
+			pwm_combo1->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, temp);
+		}
+		propdata = (char *)fdt_getprop(dt_addr, child_offset,
+					       "bl_pwm_combo_duty_dft", NULL);
+		if (!propdata) {
+			pwm_combo0->pwm_duty_dft = pwm_combo0->pwm_duty_min;
+			pwm_combo1->pwm_duty_dft = pwm_combo0->pwm_duty_min;
+		} else {
+			temp = be32_to_cpup((u32 *)propdata);
+			pwm_combo0->pwm_duty_dft = bl_pwm_duty_input_scale(bdrv, temp);
+			temp = be32_to_cpup((((u32 *)propdata) + 1));
+			pwm_combo1->pwm_duty_dft = bl_pwm_duty_input_scale(bdrv, temp);
 		}
 		propdata = (char *)fdt_getprop(dt_addr, child_offset,
 					       "bl_pwm_combo_power", NULL);
@@ -563,22 +499,17 @@ static int bl_config_load_from_dts(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			bconf->pwm_on_delay = 10;
 			bconf->pwm_off_delay = 10;
 		} else {
-			pwm_combo0->pwm_gpio =
-				be32_to_cpup((u32 *)propdata);
-			pwm_combo0->pwm_gpio_off =
-				be32_to_cpup((((u32 *)propdata) + 1));
-			pwm_combo1->pwm_gpio =
-				be32_to_cpup((((u32 *)propdata) + 2));
-			pwm_combo1->pwm_gpio_off =
-				be32_to_cpup((((u32 *)propdata) + 3));
-			bconf->pwm_on_delay =
-				be32_to_cpup((((u32 *)propdata) + 4));
-			bconf->pwm_off_delay =
-				be32_to_cpup((((u32 *)propdata) + 5));
+			pwm_combo0->pwm_gpio = be32_to_cpup((u32 *)propdata);
+			pwm_combo0->pwm_gpio_off = be32_to_cpup((((u32 *)propdata) + 1));
+			pwm_combo1->pwm_gpio = be32_to_cpup((((u32 *)propdata) + 2));
+			pwm_combo1->pwm_gpio_off = be32_to_cpup((((u32 *)propdata) + 3));
+			bconf->pwm_on_delay = be32_to_cpup((((u32 *)propdata) + 4));
+			bconf->pwm_off_delay = be32_to_cpup((((u32 *)propdata) + 5));
 		}
-
-		pwm_combo0->pwm_duty = pwm_combo0->pwm_duty_min;
-		pwm_combo1->pwm_duty = pwm_combo1->pwm_duty_min;
+		pwm_combo0->pwm_duty = pwm_combo0->pwm_duty_dft;
+		pwm_combo1->pwm_duty = pwm_combo1->pwm_duty_dft;
+		pwm_combo0->pwm_duty_save = pwm_combo0->pwm_duty_dft;
+		pwm_combo1->pwm_duty_save = pwm_combo1->pwm_duty_dft;
 		/* bl_pwm_config_init(pwm_combo0);
 		 *bl_pwm_config_init(pwm_combo1);
 		 */
@@ -677,16 +608,7 @@ static int bl_config_load_from_ukey(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	bconf->name[sizeof(bconf->name) - 1] = '\0';
 
 	/* level: 12byte */
-	bconf->level_default = (*(p + LCD_UKEY_BL_LEVEL_UBOOT) |
-		 ((*(p + LCD_UKEY_BL_LEVEL_UBOOT + 1)) << 8));
-	bconf->level_max = (*(p + LCD_UKEY_BL_LEVEL_MAX) |
-		((*(p + LCD_UKEY_BL_LEVEL_MAX + 1)) << 8));
-	bconf->level_min = (*(p + LCD_UKEY_BL_LEVEL_MIN) |
-		((*(p  + LCD_UKEY_BL_LEVEL_MIN + 1)) << 8));
-	bconf->level_mid = (*(p + LCD_UKEY_BL_LEVEL_MID) |
-		((*(p + LCD_UKEY_BL_LEVEL_MID + 1)) << 8));
-	bconf->level_mid_mapping = (*(p + LCD_UKEY_BL_LEVEL_MID_MAP) |
-		((*(p + LCD_UKEY_BL_LEVEL_MID_MAP + 1)) << 8));
+	bconf->level_in_scale = 255; //BL_LEVEL_FULL_SCALE;
 
 	/* method: 8byte */
 	bconf->method = *(p + LCD_UKEY_BL_METHOD);
@@ -706,6 +628,9 @@ static int bl_config_load_from_ukey(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	} else {
 		bconf->en_sequence_reverse = 0;
 	}
+
+	bconf->pwm_duty_in_scale = 100;//BL_PWM_DUTY_FULL_SCALE;
+	bconf->pwm_mapping_method = PWM_MAP_RESCALING;
 
 	BLPR("[%d]: config from ukey: %s, method: %s(%d), en_seq_rev: %d\n",
 	     bdrv->index, bconf->name, bl_method_type_to_str(bconf->method),
@@ -736,8 +661,8 @@ static int bl_config_load_from_ukey(char *dt_addr, struct aml_bl_drv_s *bdrv)
 		bl_pwm->pwm_port = *(p + LCD_UKEY_BL_PWM_PORT);
 		temp = (*(p + LCD_UKEY_BL_PWM_FREQ) |
 			((*(p + LCD_UKEY_BL_PWM_FREQ + 1)) << 8) |
-			((*(p + LCD_UKEY_BL_PWM_FREQ + 2)) << 8) |
-			((*(p + LCD_UKEY_BL_PWM_FREQ + 3)) << 8));
+			((*(p + LCD_UKEY_BL_PWM_FREQ + 2)) << 16) |
+			((*(p + LCD_UKEY_BL_PWM_FREQ + 3)) << 24));
 		if (bl_pwm->pwm_port == BL_PWM_VS) {
 			bl_pwm->pwm_freq = temp & 0xff;
 			bl_pwm->pwm_phase = (temp >> 8) & 0xffffff;
@@ -745,24 +670,29 @@ static int bl_config_load_from_ukey(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			bl_pwm->pwm_freq = temp;
 			bl_pwm->pwm_phase = 0;
 		}
-		bl_pwm->pwm_duty_max = *(p + LCD_UKEY_BL_PWM_DUTY_MAX);
-		bl_pwm->pwm_duty_min = *(p + LCD_UKEY_BL_PWM_DUTY_MIN);
+		temp = *(p + LCD_UKEY_BL_PWM_DUTY_MAX);
+		bl_pwm->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, temp);
+		temp = *(p + LCD_UKEY_BL_PWM_DUTY_MIN);
+		bl_pwm->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, temp);
+
 		bl_pwm->pwm_gpio = *(p + LCD_UKEY_BL_PWM_GPIO);
 		bl_pwm->pwm_gpio_off = *(p + LCD_UKEY_BL_PWM_GPIO_OFF);
 
-		bl_pwm->pwm_duty = bl_pwm->pwm_duty_min;
+		bl_pwm->pwm_duty_dft = bl_pwm->pwm_duty_min;
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 		/* bl_pwm_config_init(bl_pwm); */
 		break;
 	case BL_CTRL_PWM_COMBO:
-		bconf->bl_pwm_combo0 = (struct bl_pwm_config_s *)
-			malloc(sizeof(struct bl_pwm_config_s));
+		bconf->bl_pwm_combo0 =
+			(struct bl_pwm_config_s *)malloc(sizeof(struct bl_pwm_config_s));
 		if (!bconf->bl_pwm_combo0) {
 			BLERR("bl_pwm_combo0 struct malloc error\n");
 			free(para);
 			return -1;
 		}
-		bconf->bl_pwm_combo1 = (struct bl_pwm_config_s *)
-				malloc(sizeof(struct bl_pwm_config_s));
+		bconf->bl_pwm_combo1 =
+			(struct bl_pwm_config_s *)malloc(sizeof(struct bl_pwm_config_s));
 		if (!bconf->bl_pwm_combo1) {
 			BLERR("bl_pwm_combo1 struct malloc error\n");
 			free(para);
@@ -783,8 +713,8 @@ static int bl_config_load_from_ukey(char *dt_addr, struct aml_bl_drv_s *bdrv)
 		pwm_combo0->pwm_port = *(p + LCD_UKEY_BL_PWM_PORT);
 		temp = (*(p + LCD_UKEY_BL_PWM_FREQ) |
 			((*(p + LCD_UKEY_BL_PWM_FREQ + 1)) << 8) |
-			((*(p + LCD_UKEY_BL_PWM_FREQ + 2)) << 8) |
-			((*(p + LCD_UKEY_BL_PWM_FREQ + 3)) << 8));
+			((*(p + LCD_UKEY_BL_PWM_FREQ + 2)) << 16) |
+			((*(p + LCD_UKEY_BL_PWM_FREQ + 3)) << 24));
 		if (pwm_combo0->pwm_port == BL_PWM_VS) {
 			pwm_combo0->pwm_freq = temp & 0xff;
 			pwm_combo0->pwm_phase = (temp >> 8) & 0xffffff;
@@ -792,16 +722,19 @@ static int bl_config_load_from_ukey(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			pwm_combo0->pwm_freq = temp;
 			pwm_combo0->pwm_phase = 0;
 		}
-		pwm_combo0->pwm_duty_max = *(p + LCD_UKEY_BL_PWM_DUTY_MAX);
-		pwm_combo0->pwm_duty_min = *(p + LCD_UKEY_BL_PWM_DUTY_MIN);
+		temp = *(p + LCD_UKEY_BL_PWM_DUTY_MAX);
+		pwm_combo0->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, temp);
+		temp = *(p + LCD_UKEY_BL_PWM_DUTY_MIN);
+		pwm_combo0->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, temp);
+
 		pwm_combo0->pwm_gpio = *(p + LCD_UKEY_BL_PWM_GPIO);
 		pwm_combo0->pwm_gpio_off = *(p + LCD_UKEY_BL_PWM_GPIO_OFF);
 		pwm_combo1->pwm_method = *(p + LCD_UKEY_BL_PWM2_METHOD);
 		pwm_combo1->pwm_port = *(p + LCD_UKEY_BL_PWM2_PORT);
 		temp = (*(p + LCD_UKEY_BL_PWM2_FREQ) |
 			((*(p + LCD_UKEY_BL_PWM2_FREQ + 1)) << 8) |
-			((*(p + LCD_UKEY_BL_PWM2_FREQ + 2)) << 8) |
-			((*(p + LCD_UKEY_BL_PWM2_FREQ + 3)) << 8));
+			((*(p + LCD_UKEY_BL_PWM2_FREQ + 2)) << 16) |
+			((*(p + LCD_UKEY_BL_PWM2_FREQ + 3)) << 24));
 		if (pwm_combo1->pwm_port == BL_PWM_VS) {
 			pwm_combo1->pwm_freq = temp & 0xff;
 			pwm_combo1->pwm_phase = (temp >> 8) & 0xffffff;
@@ -809,30 +742,41 @@ static int bl_config_load_from_ukey(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			pwm_combo1->pwm_freq = temp;
 			pwm_combo1->pwm_phase = 0;
 		}
-		pwm_combo1->pwm_duty_max = *(p + LCD_UKEY_BL_PWM2_DUTY_MAX);
-		pwm_combo1->pwm_duty_min = *(p + LCD_UKEY_BL_PWM2_DUTY_MIN);
+		temp = *(p + LCD_UKEY_BL_PWM2_DUTY_MAX);
+		pwm_combo1->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, temp);
+		temp = *(p + LCD_UKEY_BL_PWM2_DUTY_MIN);
+		pwm_combo1->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, temp);
+
 		pwm_combo1->pwm_gpio = *(p + LCD_UKEY_BL_PWM2_GPIO);
 		pwm_combo1->pwm_gpio_off = *(p + LCD_UKEY_BL_PWM2_GPIO_OFF);
 
-		pwm_combo0->bl_level_max = (*(p + LCD_UKEY_BL_PWM_LEVEL_MAX) |
+		temp = (*(p + LCD_UKEY_BL_PWM_LEVEL_MAX) |
 			((*(p + LCD_UKEY_BL_PWM_LEVEL_MAX + 1)) << 8));
-		pwm_combo0->bl_level_min = (*(p + LCD_UKEY_BL_PWM_LEVEL_MIN) |
+		pwm_combo0->bl_level_max = bl_bri_level_input_scale(bdrv, temp);
+		temp = (*(p + LCD_UKEY_BL_PWM_LEVEL_MIN) |
 			((*(p + LCD_UKEY_BL_PWM_LEVEL_MIN + 1)) << 8));
-		pwm_combo1->bl_level_max = (*(p + LCD_UKEY_BL_PWM2_LEVEL_MAX) |
+		pwm_combo0->bl_level_min = bl_bri_level_input_scale(bdrv, temp);
+		temp = (*(p + LCD_UKEY_BL_PWM2_LEVEL_MAX) |
 			((*(p + LCD_UKEY_BL_PWM2_LEVEL_MAX + 1)) << 8));
-		pwm_combo1->bl_level_min = (*(p + LCD_UKEY_BL_PWM2_LEVEL_MIN) |
+		pwm_combo1->bl_level_max = bl_bri_level_input_scale(bdrv, temp);
+		temp = (*(p + LCD_UKEY_BL_PWM2_LEVEL_MIN) |
 			((*(p + LCD_UKEY_BL_PWM2_LEVEL_MIN + 1)) << 8));
+		pwm_combo1->bl_level_min = bl_bri_level_input_scale(bdrv, temp);
 
-		pwm_combo0->pwm_duty = pwm_combo0->pwm_duty_min;
-		pwm_combo1->pwm_duty = pwm_combo1->pwm_duty_min;
+		pwm_combo0->pwm_duty_dft = pwm_combo0->pwm_duty_min;
+		pwm_combo1->pwm_duty_dft = pwm_combo1->pwm_duty_min;
+		pwm_combo0->pwm_duty = pwm_combo0->pwm_duty_dft;
+		pwm_combo1->pwm_duty = pwm_combo1->pwm_duty_dft;
+		pwm_combo0->pwm_duty_save = pwm_combo0->pwm_duty_dft;
+		pwm_combo1->pwm_duty_save = pwm_combo1->pwm_duty_dft;
 		/* bl_pwm_config_init(pwm_combo0);
 		 *bl_pwm_config_init(pwm_combo1);
 		 */
 		break;
 	case BL_CTRL_PWM_ARRAY:
 		for (i = 0; i < 4; i++) {
-			bconf->bl_pwm_array[i] = (struct bl_pwm_config_s *)
-				malloc(sizeof(struct bl_pwm_config_s));
+			bconf->bl_pwm_array[i] =
+				(struct bl_pwm_config_s *)malloc(sizeof(struct bl_pwm_config_s));
 
 			if (!bconf->bl_pwm_array[i]) {
 				BLERR("bl_pwm_array[%d] struct malloc error\n", i);
@@ -861,33 +805,39 @@ static int bl_config_load_from_ukey(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			bl_pwm->pwm_port = *(p + LCD_UKEY_BL_PWM_ARRAY0_PORT + i * 24);
 			bl_pwm->pwm_freq = (*(p + LCD_UKEY_BL_PWM_ARRAY0_FREQ + i * 24) |
 				((*(p + LCD_UKEY_BL_PWM_ARRAY0_FREQ + 1 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_FREQ + 2 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_FREQ + 3 + i * 24)) << 8));
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_FREQ + 2 + i * 24)) << 16) |
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_FREQ + 3 + i * 24)) << 24));
 
-			bl_pwm->pwm_duty_max = (*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MAX + i * 24) |
+			temp = (*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MAX + i * 24) |
 				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MAX + 1 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MAX + 2 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MAX + 3 + i * 24)) << 8));
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MAX + 2 + i * 24)) << 16) |
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MAX + 3 + i * 24)) << 24));
+			bl_pwm->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, temp);
 
-			bl_pwm->pwm_duty_min = (*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MIN + i * 24) |
+			temp = (*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MIN + i * 24) |
 				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MIN + 1 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MIN + 2 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MIN + 3 + i * 24)) << 8));
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MIN + 2 + i * 24)) << 16) |
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_DUTY_MIN + 3 + i * 24)) << 24));
+			bl_pwm->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, temp);
 
 			bl_pwm->pwm_gpio = *(p + LCD_UKEY_BL_PWM_ARRAY0_GPIO + i * 24);
 			bl_pwm->pwm_gpio_off = *(p + LCD_UKEY_BL_PWM_ARRAY0_GPIO_OFF + i * 24);
 
-			bl_pwm->pwm_max = (*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MAX + i * 24) |
+			temp = (*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MAX + i * 24) |
 				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MAX + 1 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MAX + 2 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MAX + 3 + i * 24)) << 8));
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MAX + 2 + i * 24)) << 16) |
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MAX + 3 + i * 24)) << 24));
+			bl_pwm->bl_level_max = bl_bri_level_input_scale(bdrv, temp);
 
-			bl_pwm->pwm_min = (*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MIN + i * 24) |
+			temp = (*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MIN + i * 24) |
 				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MIN + 1 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MIN + 2 + i * 24)) << 8) |
-				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MIN + 3 + i * 24)) << 8));
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MIN + 2 + i * 24)) << 16) |
+				((*(p + LCD_UKEY_BL_PWM_ARRAY0_LEVEL_MIN + 3 + i * 24)) << 24));
+			bl_pwm->bl_level_min = bl_bri_level_input_scale(bdrv, temp);
 
-			bl_pwm->pwm_duty = bl_pwm->pwm_duty_min;
+			bl_pwm->pwm_duty_dft = bl_pwm->pwm_duty_min;
+			bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+			bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 		}
 		break;
 #ifdef CONFIG_AML_LCD_BL_LDIM
@@ -947,7 +897,7 @@ static int bl_gpio_name_to_index(struct aml_bl_drv_s *bdrv, const char *name)
 static int bl_config_load_from_json(char *dt_addr, struct aml_bl_drv_s *bdrv)
 {
 	int index = 0;
-	int cnt = 0, i = 0;
+	int cnt = 0, val, i = 0;
 	struct json_parse_s *jsp;
 	struct bl_config_s *bconf = &bdrv->config;
 	struct bl_pwm_config_s *bl_pwm, *pwms[4] = {NULL, NULL, NULL, NULL};
@@ -986,12 +936,7 @@ static int bl_config_load_from_json(char *dt_addr, struct aml_bl_drv_s *bdrv)
 		return -1;
 	}
 
-	child2 = json_get_object_child(jsp, child, "range");
-	bconf->level_min         = json_get_arr_u32(jsp, child2, 0, BL_LEVEL_MIN);
-	bconf->level_max         = json_get_arr_u32(jsp, child2, 1, BL_LEVEL_MAX);
-	bconf->level_mid         = json_get_obj_u32(jsp, child, "mid", BL_LEVEL_MID);
-	bconf->level_mid_mapping = json_get_obj_u32(jsp, child, "mid_mapping", BL_LEVEL_MID_MAPPED);
-	bconf->level_default     = json_get_obj_u32(jsp, child, "uboot", BL_LEVEL_DEFAULT);
+	bconf->level_in_scale = json_get_obj_u32(jsp, child, "in_scale", 255);
 
 //control method
 	child = json_get_object_child(jsp, parent, "control_method");
@@ -1009,6 +954,12 @@ static int bl_config_load_from_json(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	bconf->pwm_off_delay       = json_get_obj_u32(jsp, child, "pwm_off_delay_ms", 0);
 	bconf->bl_hold_on          = json_get_obj_u32(jsp, child, "bl_hold_on", 0);
 	bconf->en_sequence_reverse = json_get_obj_u32(jsp, child, "en_sequence_reverse", 0);
+
+	bconf->pwm_duty_in_scale  =
+		json_get_obj_u32(jsp, child, "pwm_duty_in_scale", 100);
+	bconf->pwm_mapping_method =
+		json_get_obj_u32(jsp, child, "pwm_mapping_method", PWM_MAP_RESCALING);
+
 	str = json_get_obj_str(jsp, child, "bl_pinmux_sel", "invalid");
 	if (str)
 		strlcpy(bconf->pinmux_name, str, BL_NAME_MAX);
@@ -1027,8 +978,8 @@ static int bl_config_load_from_json(char *dt_addr, struct aml_bl_drv_s *bdrv)
 
 //pwms
 	if (bconf->method != BL_CTRL_PWM &&
-		bconf->method != BL_CTRL_PWM_COMBO &&
-		bconf->method != BL_CTRL_PWM_ARRAY)
+	    bconf->method != BL_CTRL_PWM_COMBO &&
+	    bconf->method != BL_CTRL_PWM_ARRAY)
 		return 0;
 
 	child = json_get_object_child(jsp, child, "pwms");
@@ -1082,15 +1033,31 @@ static int bl_config_load_from_json(char *dt_addr, struct aml_bl_drv_s *bdrv)
 		child3 = json_get_object_child(jsp, child2, "level_range");
 		if (!child3)
 			BLPR("failed find pwms[%d]/level_range\n", i);
-		bl_pwm->bl_level_min = json_get_arr_u32(jsp, child3, 0, bconf->level_min);
-		bl_pwm->bl_level_max = json_get_arr_u32(jsp, child3, 1, bconf->level_max);
+		val = json_get_arr_u32(jsp, child3, 0, 0xffffffff);
+		if (val == 0xffffffff)
+			bl_pwm->bl_level_min = bconf->level_min;
+		else
+			bl_pwm->bl_level_min = bl_bri_level_input_scale(bdrv, val);
+		val = json_get_arr_u32(jsp, child3, 1, 0xffffffff);
+		if (val == 0xffffffff)
+			bl_pwm->bl_level_max = bconf->level_max;
+		else
+			bl_pwm->bl_level_max = bl_bri_level_input_scale(bdrv, val);
 
 		child3 = json_get_object_child(jsp, child2, "duty_range");
 		if (!child3)
 			BLPR("failed find pwms[%d]/level_range\n", i);
-		bl_pwm->pwm_duty_min = json_get_arr_u32(jsp, child3, 0, 0);
-		bl_pwm->pwm_duty_max = json_get_arr_u32(jsp, child3, 1, 100);
-		bl_pwm->pwm_duty = json_get_obj_u32(jsp, child2, "duty", bl_pwm->pwm_duty_min);
+		val = json_get_arr_u32(jsp, child3, 0, 0);
+		bl_pwm->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, val);
+		val = json_get_arr_u32(jsp, child3, 1, 100);
+		bl_pwm->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, val);
+		val = json_get_obj_u32(jsp, child2, "duty", 0xffffffff);
+		if (val == 0xffffffff)
+			bl_pwm->pwm_duty_dft = bl_pwm->pwm_duty_min;
+		else
+			bl_pwm->pwm_duty_dft = bl_pwm_duty_input_scale(bdrv, val);
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 	}
 
 	switch (bconf->method) {
@@ -1131,6 +1098,7 @@ static int bl_str_to_pwm_port(const char *str)
 	return bl_pwm_str_to_num(start);
 }
 
+#define PWM_STR_MAX 32
 static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 {
 	struct bl_config_s *bconf = &bdrv->config;
@@ -1138,6 +1106,7 @@ static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	struct bl_pwm_config_s *pwm_combo0, *pwm_combo1;
 	void *inip, *psec;
 	const char *str;
+	char pwm_str[PWM_STR_MAX];
 	unsigned int val;
 	unsigned int version, i;
 
@@ -1158,11 +1127,7 @@ static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	str = lcd_ini_get_str(inip, psec, "bl_pinmux_sel", "invalid");
 	strlcpy(bconf->pinmux_name, str, BL_NAME_MAX);
 
-	bconf->level_default = lcd_ini_get_val(inip, psec, "bl_level_uboot", 0);
-	bconf->level_max = lcd_ini_get_val(inip, psec, "bl_level_max", 0);
-	bconf->level_min = lcd_ini_get_val(inip, psec, "bl_level_min", 0);
-	bconf->level_mid = lcd_ini_get_val(inip, psec, "bl_level_mid", 0);
-	bconf->level_mid_mapping = lcd_ini_get_val(inip, psec, "bl_level_mid_mapping", 0);
+	bconf->level_in_scale = lcd_ini_get_val(inip, psec, "bl_level_in_scale", 255);
 
 	str = lcd_ini_get_str(inip, psec, "bl_method", "null");
 	bconf->method = bl_ctrl_method_str2num(str);
@@ -1178,6 +1143,11 @@ static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	// bconf->bl_pwm_switch_freq = lcd_ini_get_val(inip, psec, "bl_custome_val_2", 0);
 	bconf->bl_hold_on = lcd_ini_get_val(inip, psec, "bl_custome_val_3", 0);
 	//val = lcd_ini_get_val(inip, psec, "bl_custome_val_4", 0);
+
+	bconf->pwm_duty_in_scale =
+		lcd_ini_get_val(inip, psec, "pwm_duty_in_scale", 100);
+	bconf->pwm_mapping_method =
+		lcd_ini_get_val(inip, psec, "pwm_mapping_method", PWM_MAP_RESCALING);
 
 	BLPR("[%d]: config from ini: %s, method: %s(%d), en_seq_rev: %d\n",
 		bdrv->index, bconf->name, bl_method_type_to_str(bconf->method),
@@ -1212,11 +1182,31 @@ static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			bl_pwm->pwm_phase = 0;
 		}
 
-		bl_pwm->pwm_duty_max = lcd_ini_get_val(inip, psec, "pwm_duty_max", 0);
-		bl_pwm->pwm_duty_min = lcd_ini_get_val(inip, psec, "pwm_duty_min", 0);
+		val = lcd_ini_get_val(inip, psec, "pwm_level_max", 0xffffffff);
+		if (val == 0xffffffff)
+			bl_pwm->bl_level_max = bconf->level_max;
+		else
+			bl_pwm->bl_level_max = bl_bri_level_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm_level_min", 0xffffffff);
+		if (val == 0xffffffff)
+			bl_pwm->bl_level_min = bconf->level_min;
+		else
+			bl_pwm->bl_level_min = bl_bri_level_input_scale(bdrv, val);
+
+		val = lcd_ini_get_val(inip, psec, "pwm_duty_max", 0);
+		bl_pwm->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm_duty_min", 0);
+		bl_pwm->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm_duty_dft", 0xffffffff);
+		if (val == 0xffffffff)
+			bl_pwm->pwm_duty_dft = bl_pwm->pwm_duty_min;
+		else
+			bl_pwm->pwm_duty_dft = bl_pwm_duty_input_scale(bdrv, val);
+		bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+		bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
+
 		bl_pwm->pwm_gpio = lcd_ini_get_val(inip, psec, "pwm_gpio", 0xff);
 		bl_pwm->pwm_gpio_off = lcd_ini_get_val(inip, psec, "pwm_gpio_off", 0);
-		bl_pwm->pwm_duty = bl_pwm->pwm_duty_min;
 
 		bconf->pwm_on_delay = lcd_ini_get_val(inip, psec, "pwm_on_delay", 0);
 		bconf->pwm_off_delay = lcd_ini_get_val(inip, psec, "pwm_off_delay", 0);
@@ -1257,11 +1247,20 @@ static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			pwm_combo0->pwm_phase = 0;
 		}
 
-		pwm_combo0->pwm_duty_max = lcd_ini_get_val(inip, psec, "pwm_duty_max", 0);
-		pwm_combo0->pwm_duty_min = lcd_ini_get_val(inip, psec, "pwm_duty_min", 0);
+		val = lcd_ini_get_val(inip, psec, "pwm_duty_max", 0);
+		pwm_combo0->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm_duty_min", 0);
+		pwm_combo0->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm_duty_dft", 0xffffffff);
+		if (val == 0xffffffff)
+			pwm_combo0->pwm_duty_dft = pwm_combo0->pwm_duty_min;
+		else
+			pwm_combo0->pwm_duty_dft = bl_pwm_duty_input_scale(bdrv, val);
+		pwm_combo0->pwm_duty = pwm_combo0->pwm_duty_dft;
+		pwm_combo0->pwm_duty_save = pwm_combo0->pwm_duty_dft;
+
 		pwm_combo0->pwm_gpio = lcd_ini_get_val(inip, psec, "pwm_gpio", 0xff);
 		pwm_combo0->pwm_gpio_off = lcd_ini_get_val(inip, psec, "pwm_gpio_off", 0);
-		pwm_combo0->pwm_duty = pwm_combo0->pwm_duty_min;
 
 		str = lcd_ini_get_str(inip, psec, "pwm2_method", "null");
 		pwm_combo1->pwm_method = bl_str_to_pwm_method(str, BL_PWM_POSITIVE);
@@ -1278,16 +1277,41 @@ static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			pwm_combo1->pwm_phase = 0;
 		}
 
-		pwm_combo1->pwm_duty_max = lcd_ini_get_val(inip, psec, "pwm2_duty_max", 0);
-		pwm_combo1->pwm_duty_min = lcd_ini_get_val(inip, psec, "pwm2_duty_min", 0);
+		val = lcd_ini_get_val(inip, psec, "pwm2_duty_max", 0);
+		pwm_combo1->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm2_duty_min", 0);
+		pwm_combo1->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm_duty_dft", 0xffffffff);
+		if (val == 0xffffffff)
+			pwm_combo1->pwm_duty_dft = pwm_combo1->pwm_duty_min;
+		else
+			pwm_combo1->pwm_duty_dft = bl_pwm_duty_input_scale(bdrv, val);
+		pwm_combo1->pwm_duty = pwm_combo1->pwm_duty_dft;
+		pwm_combo1->pwm_duty_save = pwm_combo1->pwm_duty_dft;
+
 		pwm_combo1->pwm_gpio = lcd_ini_get_val(inip, psec, "pwm2_gpio", 0xff);
 		pwm_combo1->pwm_gpio_off = lcd_ini_get_val(inip, psec, "pwm2_gpio_off", 0);
-		pwm_combo1->pwm_duty = pwm_combo1->pwm_duty_min;
 
-		pwm_combo0->bl_level_max = lcd_ini_get_val(inip, psec, "pwm_level_max", 0);
-		pwm_combo0->bl_level_min = lcd_ini_get_val(inip, psec, "pwm_level_min", 0);
-		pwm_combo1->bl_level_max = lcd_ini_get_val(inip, psec, "pwm2_level_max", 0);
-		pwm_combo1->bl_level_min = lcd_ini_get_val(inip, psec, "pwm2_level_min", 0);
+		val = lcd_ini_get_val(inip, psec, "pwm_level_max", 0xffffffff);
+		if (val == 0xffffffff)
+			pwm_combo0->bl_level_max = bconf->level_max;
+		else
+			pwm_combo0->bl_level_max = bl_bri_level_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm_level_min", 0xffffffff);
+		if (val == 0xffffffff)
+			pwm_combo0->bl_level_min = bconf->level_min;
+		else
+			pwm_combo0->bl_level_min = bl_bri_level_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm2_level_max", 0xffffffff);
+		if (val == 0xffffffff)
+			pwm_combo1->bl_level_max = bconf->level_max;
+		else
+			pwm_combo1->bl_level_max = bl_bri_level_input_scale(bdrv, val);
+		val = lcd_ini_get_val(inip, psec, "pwm2_level_min", 0xffffffff);
+		if (val == 0xffffffff)
+			pwm_combo1->bl_level_min = bconf->level_min;
+		else
+			pwm_combo1->bl_level_min = bl_bri_level_input_scale(bdrv, val);
 
 		bconf->pwm_on_delay = lcd_ini_get_val(inip, psec, "pwm_on_delay", 0);
 		bconf->pwm_off_delay = lcd_ini_get_val(inip, psec, "pwm_off_delay", 0);
@@ -1311,9 +1335,6 @@ static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 			bl_pwm->index = i;
 			bl_pwm->drv_index = bdrv->index;
 
-			bl_pwm->bl_level_max = bconf->level_max;
-			bl_pwm->bl_level_min = bconf->level_min;
-
 			snprintf(pwm_str, PWM_STR_MAX, "pwm_array%d_method", i);
 			str = lcd_ini_get_str(inip, psec, pwm_str, "null");
 			bl_pwm->pwm_method = bl_str_to_pwm_method(str, BL_PWM_POSITIVE);
@@ -1332,19 +1353,41 @@ static int bl_config_load_from_ini(char *dt_addr, struct aml_bl_drv_s *bdrv)
 				bl_pwm->pwm_phase = 0;
 			}
 
+			snprintf(pwm_str, PWM_STR_MAX, "pwm_array%d_level_max", i);
+			val = lcd_ini_get_val(inip, psec, pwm_str, 0xffffffff);
+			if (val == 0xffffffff)
+				bl_pwm->bl_level_max = bconf->level_max;
+			else
+				bl_pwm->bl_level_max = bl_bri_level_input_scale(bdrv, val);
+			snprintf(pwm_str, PWM_STR_MAX, "pwm_array%d_level_min", i);
+			val = lcd_ini_get_val(inip, psec, pwm_str, 0xffffffff);
+			if (val == 0xffffffff)
+				bl_pwm->bl_level_min = bconf->level_min;
+			else
+				bl_pwm->bl_level_min = bl_bri_level_input_scale(bdrv, val);
+
 			snprintf(pwm_str, PWM_STR_MAX, "pwm_array%d_duty_max", i);
-			bl_pwm->pwm_duty_max = lcd_ini_get_val(inip, psec, pwm_str, 0);
+			val = lcd_ini_get_val(inip, psec, pwm_str, 0);
+			bl_pwm->pwm_duty_max = bl_pwm_duty_input_scale(bdrv, val);
 
 			snprintf(pwm_str, PWM_STR_MAX, "pwm_array%d_duty_min", i);
-			bl_pwm->pwm_duty_min = lcd_ini_get_val(inip, psec, pwm_str, 0);
+			val = lcd_ini_get_val(inip, psec, pwm_str, 0);
+			bl_pwm->pwm_duty_min = bl_pwm_duty_input_scale(bdrv, val);
+
+			snprintf(pwm_str, PWM_STR_MAX, "pwm_array%d_duty_dft", i);
+			val = lcd_ini_get_val(inip, psec, "pwm_duty_dft", 0xffffffff);
+			if (val == 0xffffffff)
+				bl_pwm->pwm_duty_dft = bl_pwm->pwm_duty_min;
+			else
+				bl_pwm->pwm_duty_dft = bl_pwm_duty_input_scale(bdrv, val);
+			bl_pwm->pwm_duty = bl_pwm->pwm_duty_dft;
+			bl_pwm->pwm_duty_save = bl_pwm->pwm_duty_dft;
 
 			snprintf(pwm_str, PWM_STR_MAX, "pwm_array%d_gpio", i);
 			bl_pwm->pwm_gpio = lcd_ini_get_val(inip, psec, pwm_str, 0xff);
 
 			snprintf(pwm_str, PWM_STR_MAX, "pwm_array%d_gpio_off", i);
 			bl_pwm->pwm_gpio_off = lcd_ini_get_val(inip, psec, pwm_str, 0);
-
-			bl_pwm->pwm_duty = bl_pwm->pwm_duty_min;
 		}
 		bconf->pwm_on_delay = lcd_ini_get_val(inip, psec, "pwm_on_delay", 0);
 		bconf->pwm_off_delay = lcd_ini_get_val(inip, psec, "pwm_off_delay", 0);
@@ -1483,7 +1526,7 @@ static int bl_config_load(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	temp = env_get_ulong(str, 10, 0xffff);
 	if (temp != 0xffff) {
 		bdrv->config.level_default = temp;
-		BLPR("[%d]: bl_level: %d\n", bdrv->index, bdrv->config.level_default);
+		BLPR("[%d]: init %s: %d\n", bdrv->index, str, bdrv->config.level_default);
 	}
 
 	/* get factory_bl_on_delay */
@@ -1494,7 +1537,7 @@ static int bl_config_load(char *dt_addr, struct aml_bl_drv_s *bdrv)
 	temp = env_get_ulong(str, 10, 0xffff);
 	if (temp != 0xffff) {
 		bdrv->factory_bl_on_delay = temp;
-		BLPR("[%d]: factory_bl_on_delay: %d\n", bdrv->index, bdrv->factory_bl_on_delay);
+		BLPR("[%d]: %s: %d\n", bdrv->index, str, bdrv->factory_bl_on_delay);
 	}
 
 	return 0;
@@ -1567,7 +1610,7 @@ static int bl_config_reload(char *dt_addr, struct aml_bl_drv_s *bdrv, unsigned i
 	temp = env_get_ulong(str, 10, 0xffff);
 	if (temp != 0xffff) {
 		bdrv->config.level_default = temp;
-		BLPR("[%d]: bl_level: %d\n", bdrv->index, bdrv->config.level_default);
+		BLPR("[%d]: init %s: %d\n", bdrv->index, str, bdrv->config.level_default);
 	}
 
 	/* get factory_bl_on_delay */
