@@ -4106,6 +4106,7 @@ int parse_model_powermode(int index, const char *file_name, char *model_name)
 		if (!strcmp(powermode_value, "on") || !strcmp(powermode_value, "standby") ||
 		    !strcmp(powermode_value, "last")) {
 			env_set("powermode", powermode_value);
+			env_set("powermode_ini", "1");
 			env_save();
 		}
 		ret = 0;
