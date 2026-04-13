@@ -94,11 +94,14 @@ int aml_env_aes_crypt(env_t *env, const int enc)
 
 	/* encrypt/decrypt page by page */
 	while (off < ENV_SIZE - 4) {
-		if (ENV_SIZE - 4 - off >= PAGE_SIZE)
-			size = PAGE_SIZE;
-		else
-			size = ENV_SIZE - 4 - off;
-
+		if (flags & ENV_DATA_FIRST) {
+			size = sizeof(env->iv);
+		} else {
+			if (ENV_SIZE - 4 - off >= PAGE_SIZE)
+				size = PAGE_SIZE;
+			else
+				size = ENV_SIZE - 4 - off;
+		}
 		if (off + size == (ENV_SIZE - 4))
 			flags |= ENV_DATA_LAST;
 
