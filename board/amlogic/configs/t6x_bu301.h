@@ -25,8 +25,6 @@
 #define CONFIG_CONS_INDEX 2
 //#define CONFIG_BAUDRATE  115200
 
-#define CONFIG_REPLACE_TV_MODE 1
-
 /*if disable uboot console, enable it*/
 //#define CONFIG_SILENT_CONSOLE
 #ifdef CONFIG_SILENT_CONSOLE
