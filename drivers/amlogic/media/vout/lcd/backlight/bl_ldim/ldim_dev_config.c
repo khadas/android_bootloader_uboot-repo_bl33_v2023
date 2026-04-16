@@ -744,7 +744,7 @@ static int ldim_dev_get_config_from_ukey(struct ldim_dev_driver_s *dev_drv)
 	dev_drv->pdim_width = (temp >> 21) & 0x1f;
 	dev_drv->datamapping_en = (temp >> 26) & 0x1;
 	dev_drv->pkt_type = (temp >> 27) & 0xf;
-	dev_drv->uboot_ld_en = (temp >> 30) & 0x1;
+	dev_drv->uboot_dim_en = 1;
 
 	temp =	(*(p + LCD_UKEY_LDIM_DEV_CUST_ATTR_1) |
 		((*(p + LCD_UKEY_LDIM_DEV_CUST_ATTR_1 + 1)) << 8) |
@@ -803,8 +803,8 @@ static int ldim_dev_get_config_from_ukey(struct ldim_dev_driver_s *dev_drv)
 		dev_drv->header_cnt, dev_drv->extend_cnt);
 	dbg_str_len += sprintf(dbg_str + dbg_str_len, "adim_width=%d,pdim_width=%d, ",
 		dev_drv->adim_width, dev_drv->pdim_width);
-	dbg_str_len += sprintf(dbg_str + dbg_str_len, "datamapping_en=%d,uboot_ld_en=%d, ",
-		dev_drv->datamapping_en, dev_drv->uboot_ld_en);
+	dbg_str_len += sprintf(dbg_str + dbg_str_len, "datamapping_en=%d,uboot_dim_en=%d, ",
+		dev_drv->datamapping_en, dev_drv->uboot_dim_en);
 	sprintf(dbg_str + dbg_str_len, "chip_cnt:%d, cus pwm_pinmux_sel:%s",
 		dev_drv->chip_cnt, dev_drv->pinmux_name);
 	LDIMPR("load ukey config: %s: type:%d, %s\n", dev_drv->name, dev_drv->type, dbg_str);
@@ -865,7 +865,7 @@ int ldim_dev_get_config_from_json(struct ldim_dev_driver_s *dev_drv)
 	struct ldim_spi_dev_info_s *spi_info;
 	struct abcon_conf_s *abcon_conf;
 	struct bl_pwm_config_s *bl_pwm, *pwms[3] = {NULL, NULL, NULL};
-	unsigned int *nums = NULL;
+	unsigned int *nums = NULL, temp;
 	unsigned char *table;
 	int ret = 0;
 
@@ -893,7 +893,10 @@ int ldim_dev_get_config_from_json(struct ldim_dev_driver_s *dev_drv)
 	dev_drv->chip_cnt = json_get_obj_u32(jsp, child, "chip_count", 1);
 	dev_drv->dim_min  = json_get_obj_u32(jsp, child, "dim_min", 0);
 	dev_drv->dim_max  = json_get_obj_u32(jsp, child, "dim_max", 4095);
-	dev_drv->uboot_ld_en  = json_get_obj_u32(jsp, child, "uboot_ld_en", 0);
+	temp  = json_get_obj_u32(jsp, child, "dim_default", 0xffffff);
+	if (temp != 0xffffff)
+		dev_drv->dim_dft = temp;
+	dev_drv->uboot_dim_en  = json_get_obj_u32(jsp, child, "uboot_dim_en", 1);
 
 //interface
 	child = json_get_object_child(jsp, parent, "interface");
@@ -1405,6 +1408,10 @@ int ldim_dev_get_config_from_ini(struct ldim_dev_driver_s *dev_drv)
 
 	dev_drv->dim_max = lcd_ini_get_val(inip, psec, "dim_max", 0);
 	dev_drv->dim_min = lcd_ini_get_val(inip, psec, "dim_min", 0);
+	temp  = lcd_ini_get_val(inip, psec, "dim_default", 0xffffff);
+	if (temp != 0xffffff)
+		dev_drv->dim_dft = temp;
+	dev_drv->uboot_dim_en = lcd_ini_get_val(inip, psec, "uboot_dim_en", 1);
 
 	//dev_drv->mcu_header = lcd_ini_get_val(inip, psec, "custome_attr_0", 0);
 	//dev_drv->mcu_dim = lcd_ini_get_val(inip, psec, "custome_attr_1", 0);
@@ -1416,7 +1423,6 @@ int ldim_dev_get_config_from_ini(struct ldim_dev_driver_s *dev_drv)
 	dev_drv->pdim_width = (temp >> 21) & 0x1f;
 	dev_drv->datamapping_en = (temp >> 26) & 0x1;
 	dev_drv->pkt_type = (temp >> 27) & 0xf;
-	dev_drv->uboot_ld_en = (temp >> 30) & 0x1;
 
 	temp =	lcd_ini_get_val(inip, psec, "custome_attr_1", 0);
 	dev_drv->adim = temp & 0xffff;
@@ -1455,11 +1461,11 @@ int ldim_dev_get_config_from_ini(struct ldim_dev_driver_s *dev_drv)
 	}
 
 	LDIMPR("header_cnt:%d, extend_cnt:%d, adim_width:%d,pdim_width:%d\n"
-	       "datamapping_en:%d, pkt_type:%d, uboot_ld_en:%d,adim:%d, pdim:%d\n",
+	       "datamapping_en:%d, pkt_type:%d, uboot_dim_en:%d,adim:%d, pdim:%d\n",
 		   dev_drv->header_cnt, dev_drv->extend_cnt,
 		   dev_drv->adim_width, dev_drv->pdim_width,
 		   dev_drv->datamapping_en, dev_drv->pkt_type,
-		   dev_drv->uboot_ld_en, dev_drv->adim, dev_drv->pdim);
+		   dev_drv->uboot_dim_en, dev_drv->adim, dev_drv->pdim);
 
 	LDIMPR("header_data:0x%x:0x%x:0x%x:0x%x:0x%x:0x%x:0x%x:0x%x,\n"
 	       "extend_data:0x%x:0x%x:0x%x:0x%x:0x%x:0x%x:0x%x:0x%x,\n",
