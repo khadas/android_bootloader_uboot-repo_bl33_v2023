@@ -1169,7 +1169,7 @@ static int handle_lcd_ext_special_parse(unsigned char type,
 		if (temp_val > 0xff) {
 			dest_buf[0] = 2; //data_size
 			dest_buf[1] = temp_val & 0xff;
-			dest_buf[2] = (temp_val >> 4) & 0xff;
+			dest_buf[2] = (temp_val >> 8) & 0xff;
 		} else {
 			dest_buf[0] = 1; //data_size
 			dest_buf[1] = temp_val;
@@ -1188,7 +1188,7 @@ static int handle_lcd_ext_special_parse(unsigned char type,
 			if (temp_val > 0xff) {
 				dest_buf[0] = 4; //data_size
 				dest_buf[3] = temp_val & 0xff;
-				dest_buf[4] = (temp_val >> 4) & 0xff;
+				dest_buf[4] = (temp_val >> 8) & 0xff;
 			} else {
 				dest_buf[0] = 3; //data_size
 				dest_buf[3] = temp_val;
