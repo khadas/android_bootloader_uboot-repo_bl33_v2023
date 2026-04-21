@@ -953,9 +953,9 @@ int aml_board_late_init_tail(void *arg)
 		ret = remove_diag_partitions();
 
 		if (ret == 0) {
-			run_command("store erase metadata 0 0", 0);
-			//run_command("store erase param 0 0", 0);
 			aml_diag_lock(1);
+			run_command("store erase metadata 0 0", 0);
+			run_command("store erase userdata 0 0", 0);
 
 			printf("write diag_state to Normal\n");
 			strcpy(diag_state_buf, "Normal");

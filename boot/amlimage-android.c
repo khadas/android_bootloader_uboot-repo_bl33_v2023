@@ -1048,6 +1048,23 @@ static bool _read_in_bootconfig(struct vendor_boot_img_hdr *boot_info, uint32_t 
 	unsigned int offset = 0;
 	int bootconfig_size = 0;
 	int ret = 0;
+#ifdef CONFIG_DIAG_MODE
+	char diag_state_buf[200] = {0x0};
+	u64 rc_diag = -1;
+	int diag_flag = 0;
+
+	ret = key_unify_read("diag_state", diag_state_buf, sizeof(diag_state_buf));
+	rc_diag = store_part_size("diag_vendor_boot");
+	if (ret == 0 &&
+		(strcmp(diag_state_buf, "Test") == 0) &&
+		(rc_diag != -1)) {
+		printf("diag mode\n");
+		diag_flag = 1;
+		run_command(
+			"setenv bootconfig ${bootconfig} androidboot.force_super_partition=diag_super;",
+			0);
+	}
+#endif
 
 	unsigned char *pRAMdisk = (unsigned char *)(unsigned long)boot_info->ramdisk_addr;
 
