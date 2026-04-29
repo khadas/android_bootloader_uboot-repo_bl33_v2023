@@ -423,6 +423,9 @@ int checkhw(char *name)
 	ulong ddr_size = (readl(SYSCTRL_SEC_STATUS_REG4) & ~0xfffffUL) << 4;
 
 	switch (ddr_size) {
+	case 0x80000000UL:
+		strcpy(dtb_name, "t6x_t966d5_bu309-2g\0");
+		break;
 	case 0xC0000000UL:
 		strcpy(dtb_name, "t6x_t966d5_bu309-3g\0");
 		break;
