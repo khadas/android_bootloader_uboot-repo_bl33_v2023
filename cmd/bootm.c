@@ -303,7 +303,7 @@ int do_bootm(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 
 			if (pnewargs) {
 				memset((void *)pnewargs, 0, nlen);
-				sprintf(pnewargs, "%s reboot_mode=%s\n", pbootargs, preboot_mode);
+				sprintf(pnewargs, "%s reboot_mode=%s ", pbootargs, preboot_mode);
 				env_set("bootargs", pnewargs);
 				free(pnewargs);
 				pnewargs = NULL;
