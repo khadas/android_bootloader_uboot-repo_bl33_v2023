@@ -241,15 +241,16 @@ static int parse_model_sum(int index, const char *file_name, char *model_name)
 	psec = handle_ini_get_section(local_ini_mem, model_name);
 	if (!psec) {
 		ALOGE("%s: section %s: error: %s\n", __func__, model_name, file_name);
-		goto parse_model_sum_end;
+		goto parse_model_sum_err;
 	}
+	ALOGD("%s: find model_name: %s, in file: %s\n", __func__, model_name, file_name);
 
 #ifdef CONFIG_AML_LCD
 	rm_panel_file_path(index);
 	str = handle_ini_get_str(local_ini_mem, psec, "PANELINI_PATH", "null");
 	if (strcmp(str, "null") == 0) {
 		ALOGE("%s: %s: invalid PANELINI_PATH!\n", __func__, model_name);
-		goto parse_model_sum_end;
+		goto parse_model_sum_err;
 	}
 	p = strrchr(str, '.');
 	if (p && (!strncmp(p + 1, "ini", 3) || !strncmp(p + 1, "INI", 3)))
@@ -317,8 +318,11 @@ static int parse_model_sum(int index, const char *file_name, char *model_name)
 
 parse_model_sum_end:
 	handle_ini_parser_uninit(local_ini_mem);
-
 	return 0;
+
+parse_model_sum_err:
+	handle_ini_parser_uninit(local_ini_mem);
+	return -1;
 }
 
 bool validate_oemkey(const char *value)
@@ -738,16 +742,9 @@ static int handle_model_list(void)
 int handle_model_oemkey(void)
 {
 	char *model, str[32], model_val[64];
-	unsigned int print_flag;
 	int i, cnt_max;
 	int ret = 1;
 	char model_path[128];
-
-	print_flag = env_get_ulong("model_debug_print", 10, 0xffff);
-	if (print_flag != 0xffff) {
-		model_set_log_level(print_flag);
-		printf("model_debug_flag: %d\n", print_flag);
-	}
 
 	cnt_max = get_model_multi_max_cnt();
 	for (i = 0; i < cnt_max; i++) {
@@ -783,16 +780,9 @@ int handle_model_oemkey(void)
 int handle_model_logofile(void)
 {
 	char *model, str[32], model_val[64];
-	unsigned int print_flag;
 	int i, cnt_max;
 	int ret = 1;
 	char model_path[128];
-
-	print_flag = env_get_ulong("model_debug_print", 10, 0xffff);
-	if (print_flag != 0xffff) {
-		model_set_log_level(print_flag);
-		printf("model_debug_flag: %d\n", print_flag);
-	}
 
 	cnt_max = get_model_multi_max_cnt();
 	for (i = 0; i < cnt_max; i++) {
@@ -850,7 +840,7 @@ int handle_model_sum(void)
 			snprintf(model_path, 127, "%s/Project_index_%s.ini",
 				get_model_path(i), model_val);
 			ret = parse_model_sum(i, model_path, DEFAULT_SECTION);
-			debug("model_sum try to read from model_path: %s %s\n",
+			ALOGD("model_sum try to read from model_path: %s %s\n",
 			      model_path, ret ? "fail" : "ok");
 		}
 	}
@@ -1013,16 +1003,9 @@ int parse_model_dtbo(int index, const char *file_name, char *model_name)
 int handle_check_dtbo(void)
 {
 	char *model, str[15];
-	unsigned int print_flag;
 	int i;
 	int ret = 1;
 	char model_path[128];
-
-	print_flag = env_get_ulong("model_debug_print", 10, 0xffff);
-	if (print_flag != 0xffff) {
-		model_set_log_level(print_flag);
-		printf("model_debug_flag: %d\n", print_flag);
-	}
 
 	for (i = 0; i < 3; i++) {
 		if (i == 0)
@@ -1142,16 +1125,9 @@ int parse_model_powermode(int index, const char *file_name, char *model_name)
 int handle_model_powermode(void)
 {
 	char *model, str[15];
-	unsigned int print_flag;
 	int i, cnt_max;
 	int ret = -1;
 	char model_path[128];
-
-	print_flag = env_get_ulong("model_debug_print", 10, 0xffff);
-	if (print_flag != 0xffff) {
-		model_set_log_level(print_flag);
-		ALOGI("model_debug_flag: %d\n", print_flag);
-	}
 
 	cnt_max = get_model_multi_max_cnt();
 	for (i = 0; i < cnt_max; i++) {
