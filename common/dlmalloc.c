@@ -378,7 +378,7 @@ nextchunk-> +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 #define SIZE_SZ                (sizeof(INTERNAL_SIZE_T))
 #define MALLOC_ALIGNMENT       (ARCH_DMA_MINALIGN)//(SIZE_SZ + SIZE_SZ)
 #define MALLOC_ALIGN_MASK      (MALLOC_ALIGNMENT - 1)
-#define MINSIZE                (ARCH_DMA_MINALIGN)//(sizeof(struct malloc_chunk))
+#define MINSIZE                (sizeof(struct malloc_chunk))
 
 /* conversion from malloc headers to user pointers, and back */
 
@@ -1334,6 +1334,9 @@ Void_t* mALLOc(bytes) size_t bytes;
 
   INTERNAL_SIZE_T nb;
 
+  if (bytes < ARCH_DMA_MINALIGN) {
+	bytes = ARCH_DMA_MINALIGN;
+  }
 #if CONFIG_VAL(SYS_MALLOC_F_LEN)
 	if (!(gd->flags & GD_FLG_FULL_MALLOC_INIT))
 		return malloc_simple(bytes);
