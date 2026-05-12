@@ -334,7 +334,7 @@ void aml_bl_lcd_off_ctrl(int index);
 void aml_bl_set_level(int index, int level);
 int aml_bl_get_level(int index);
 void aml_bl_config_print(int index);
-int aml_bl_pwm_reg_config_init(struct aml_lcd_data_s *pdata);
+int aml_bl_pwm_chip_init(struct aml_lcd_data_s *pdata);
 #endif
 
 unsigned int lcd_crc32(unsigned int seed, const unsigned char *ptr, int buf_len);
