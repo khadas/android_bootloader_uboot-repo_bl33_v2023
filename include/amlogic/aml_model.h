@@ -144,6 +144,7 @@ int handle_model_oemkey(void);
 
 #if defined(CONFIG_CMD_AML_MODEL)
 int handle_ini_mem_check(void *inip);
+unsigned char *handle_ini_parser_init(int mem_size);
 void handle_ini_parser_uninit(void *inip);
 void *handle_ini_file_parse(const char *filename, int mem_size);
 int handle_ini_parser_mem_get_size(void *inip);

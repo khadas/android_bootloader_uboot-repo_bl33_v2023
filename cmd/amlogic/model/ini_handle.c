@@ -69,7 +69,7 @@ void handle_ini_parser_uninit(void *inip)
 	free(inip);
 }
 
-static unsigned char *handle_ini_parser_init(int mem_size)
+unsigned char *handle_ini_parser_init(int mem_size)
 {
 	unsigned char *local_ini_mem;
 	struct ini_s *ini_buf;
