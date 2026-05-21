@@ -177,6 +177,7 @@ static int _get_part_index_by_name(struct partitions *tbl,
 {
 	int i = 0;
 	struct partitions *part = NULL;
+	int loglevel = env_get_ulong("loglevel", 10, 0);
 
 	while (i < cnt) {
 		part = &tbl[i];
@@ -189,7 +190,8 @@ static int _get_part_index_by_name(struct partitions *tbl,
 
 	if (i == cnt) {
 		i = -1;
-		apt_wrn("do not find match in table %s\n", name);
+		if (loglevel >= 9)
+			printf("do not find match in table %s\n", name);
 	}
 
 	if (gpt_partition)
@@ -203,6 +205,7 @@ static struct partitions *_find_partition_by_name(struct partitions *tbl,
 {
 	int i = 0;
 	struct partitions *part = NULL;
+	int loglevel = env_get_ulong("loglevel", 10, 0);
 
 	while (i < cnt) {
 		part = &tbl[i];
@@ -212,9 +215,11 @@ static struct partitions *_find_partition_by_name(struct partitions *tbl,
 		}
 		i++;
 	};
+
 	if (i == cnt) {
 		part = NULL;
-		apt_wrn("do not find match in table %s\n", name);
+		if (loglevel >= 9)
+			printf("do not find match in table %s\n", name);
 	}
 	return part;
 }
