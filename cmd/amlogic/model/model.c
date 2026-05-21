@@ -19,19 +19,10 @@
 
 #ifndef CONFIG_YOCTO
 #define DEFAULT_MODEL_PATH1      "/odm/etc/tvconfig/model"
-#define DEFAULT_MODEL_SUM_PATH1 "/odm/etc/tvconfig/model/model_sum.ini"
-#define DEFAULT_MODEL1_SUM_PATH1 "/odm/etc/tvconfig/model/model1_sum.ini"
-#define DEFAULT_MODEL2_SUM_PATH1 "/odm/etc/tvconfig/model/model2_sum.ini"
 #else
 #define DEFAULT_MODEL_PATH1      "/vendor/etc/tvconfig/model"
-#define DEFAULT_MODEL_SUM_PATH1 "/vendor/etc/tvconfig/model/model_sum.ini"
-#define DEFAULT_MODEL1_SUM_PATH1 "/vendor/etc/tvconfig/model/model1_sum.ini"
-#define DEFAULT_MODEL2_SUM_PATH1 "/vendor/etc/tvconfig/model/model2_sum.ini"
 #endif
 #define DEFAULT_MODEL_PATH2      "/odm_ext/etc/tvconfig/model"
-#define DEFAULT_MODEL_SUM_PATH2 "/odm_ext/etc/tvconfig/model/model_sum.ini"
-#define DEFAULT_MODEL1_SUM_PATH2 "/odm_ext/etc/tvconfig/model/model1_sum.ini"
-#define DEFAULT_MODEL2_SUM_PATH2 "/odm_ext/etc/tvconfig/model/model2_sum.ini"
 #define DEFAULT_MODEL_NAME "DEFAULT"
 #define DEFAULT_SECTION "GENERAL_CONFIG_FROM_MODEL_SUM"
 
@@ -201,27 +192,6 @@ model_set_panel_misc_next3:
 	return 0;
 }
 
-static const char *get_model_path(int index)
-{
-	char *model_path, str[15];
-
-	if (index == 0)
-		sprintf(str, "model_path");
-	else
-		sprintf(str, "model%d_path", index);
-
-	model_path = env_get(str);
-	if (!model_path) {
-		if (dynamic_partition)
-			return DEFAULT_MODEL_PATH2;
-		else
-			return DEFAULT_MODEL_PATH1;
-	}
-
-	printf("%s: %s\n", __func__, model_path);
-	return model_path;
-}
-
 /*********************************  cmd api *************************************/
 static int parse_model_sum(int index, const char *file_name, char *model_name)
 {
@@ -239,10 +209,8 @@ static int parse_model_sum(int index, const char *file_name, char *model_name)
 	}
 
 	psec = handle_ini_get_section(local_ini_mem, model_name);
-	if (!psec) {
-		ALOGE("%s: section %s: error: %s\n", __func__, model_name, file_name);
+	if (!psec)
 		goto parse_model_sum_err;
-	}
 	ALOGD("%s: find model_name: %s, in file: %s\n", __func__, model_name, file_name);
 
 #ifdef CONFIG_AML_LCD
@@ -563,35 +531,24 @@ int parse_model_logofile(int index, const char *file_name, char *model_name)
 	return ret;
 }
 
-static const char *get_model_sum_path(int index)
+static const char *get_model_path(int index)
 {
-	char *model_path, str[15];
+	char *model_path, str[16];
 
 	if (index == 0)
-		sprintf(str, "model_path");
+		snprintf(str, 15, "model_path");
 	else
-		sprintf(str, "model%d_path", index);
+		snprintf(str, 15, "model%d_path", index);
 
 	model_path = env_get(str);
 	if (!model_path) {
-		if (dynamic_partition) {
-			if (index == 2)
-				return DEFAULT_MODEL2_SUM_PATH2;
-			else if (index == 1)
-				return DEFAULT_MODEL1_SUM_PATH2;
-			else
-				return DEFAULT_MODEL_SUM_PATH2;
-		} else {
-			if (index == 2)
-				return DEFAULT_MODEL2_SUM_PATH1;
-			else if (index == 1)
-				return DEFAULT_MODEL1_SUM_PATH1;
-			else
-				return DEFAULT_MODEL_SUM_PATH1;
-		}
+		if (dynamic_partition)
+			return DEFAULT_MODEL_PATH2;
+		else
+			return DEFAULT_MODEL_PATH1;
 	}
 
-	printf("%s: %s\n", __func__, model_path);
+	printf("%s: %s: %s\n", __func__, str, model_path);
 	return model_path;
 }
 
@@ -708,7 +665,7 @@ static int get_panel_model_name_param(int index, char *model_buf, int buf_size,
 static int handle_model_list(void)
 {
 	void *local_ini_mem;
-	const char *model_path;
+	char model_path[128], model_ini_path[128];
 	char str[32], model_val[64];
 	int i, cnt_max, ret;
 
@@ -723,17 +680,25 @@ static int handle_model_list(void)
 		model_list_panel_path(i);
 #endif
 
-		model_path = get_model_sum_path(i);
-		local_ini_mem = handle_ini_file_parse(model_path, 0);
+		snprintf(model_path, 127, "%s", get_model_path(i));
+		if (i)
+			snprintf(model_ini_path, 127, "%s/model%d_sum.ini", model_path, i);
+		else
+			snprintf(model_ini_path, 127, "%s/model_sum.ini", model_path);
+
+		local_ini_mem = handle_ini_file_parse(model_ini_path, 0);
 		if (!local_ini_mem) {
-			ALOGE("%s: error: %s\n", __func__, model_path);
+			ALOGE("%s: error: %s\n", __func__, model_ini_path);
 			return -1;
 		}
 
 		printf("%s list:\n", str);
 		handle_ini_list_section(local_ini_mem);
-		printf("\n");
 		handle_ini_parser_uninit(local_ini_mem);
+		printf("\n");
+
+		model_list_match_files(model_ini_path, "Project_index_", ".ini");
+		printf("\n");
 	}
 
 	return 0;
@@ -741,35 +706,37 @@ static int handle_model_list(void)
 
 int handle_model_oemkey(void)
 {
-	char *model, str[32], model_val[64];
+	char str[32], model_val[64], config_sec[64];
+	char model_path[128], model_ini_path[128];
 	int i, cnt_max;
 	int ret = 1;
-	char model_path[128];
 
 	cnt_max = get_model_multi_max_cnt();
 	for (i = 0; i < cnt_max; i++) {
-		if (i == 0)
-			sprintf(str, "model_name");
-		else
-			sprintf(str, "model%d_name", i);
+		ret = get_panel_model_name_param(i, model_val, 64, str, 32);
+		if (ret)
+			continue;
+		snprintf(model_path, 127, "%s", get_model_path(i));
 
-		if (read_model_name_param_from_ukey(i, model_val, 64) <= 0) {
-			model = env_get(str);
-			if (!model) {
-				ALOGD("%s: no %s\n", __func__, str);
-				continue;
-			}
-		} else {
-			model = model_val;
-		}
-		ALOGI("%s: %s: %s\n", __func__, str, model);
-		ret = parse_model_oemkey(i, get_model_sum_path(i), model);
+		if (i)
+			snprintf(model_ini_path, 127, "%s/model%d_sum.ini", model_path, i);
+		else
+			snprintf(model_ini_path, 127, "%s/model_sum.ini", model_path);
+		snprintf(config_sec, 63, "%s", model_val);
+		ret = parse_model_oemkey(i, model_ini_path, config_sec);
 		if (ret != 0) {
-			snprintf(model_path, 127, "%s/Project_index_%s.ini",
-					get_model_path(i), model);
-			printf("oemkey try to read from model_path: %s\n", model_path);
-			ret = parse_model_oemkey(i, model_path, DEFAULT_SECTION);
+			if (i) {
+				snprintf(model_ini_path, 127, "%s%d/Project_index_%s.ini",
+					 model_path, i, model_val);
+			} else {
+				snprintf(model_ini_path, 127, "%s/Project_index_%s.ini",
+					 model_path, model_val);
+			}
+			snprintf(config_sec, 63, "%s", DEFAULT_SECTION);
+			ret = parse_model_oemkey(i, model_ini_path, config_sec);
 		}
+		ALOGI("%s: %s: %s %s\n",
+		      __func__, model_ini_path, config_sec, ret ? "fail" : "ok");
 		if (ret == 0)
 			break;
 	}
@@ -779,35 +746,37 @@ int handle_model_oemkey(void)
 
 int handle_model_logofile(void)
 {
-	char *model, str[32], model_val[64];
+	char str[32], model_val[64], config_sec[64];
+	char model_path[128], model_ini_path[128];
 	int i, cnt_max;
 	int ret = 1;
-	char model_path[128];
 
 	cnt_max = get_model_multi_max_cnt();
 	for (i = 0; i < cnt_max; i++) {
-		if (i == 0)
-			sprintf(str, "model_name");
-		else
-			sprintf(str, "model%d_name", i);
+		ret = get_panel_model_name_param(i, model_val, 64, str, 32);
+		if (ret)
+			continue;
+		snprintf(model_path, 127, "%s", get_model_path(i));
 
-		if (read_model_name_param_from_ukey(i, model_val, 64) <= 0) {
-			model = env_get(str);
-			if (!model) {
-				ALOGD("%s: no %s\n", __func__, str);
-				continue;
-			}
-		} else {
-			model = model_val;
-		}
-		ALOGD("%s: %s: %s\n", __func__, str, model);
-		ret = parse_model_logofile(i, get_model_sum_path(i), model);
+		if (i)
+			snprintf(model_ini_path, 127, "%s/model%d_sum.ini", model_path, i);
+		else
+			snprintf(model_ini_path, 127, "%s/model_sum.ini", model_path);
+		snprintf(config_sec, 63, "%s", model_val);
+		ret = parse_model_logofile(i, model_ini_path, config_sec);
 		if (ret != 0) {
-			snprintf(model_path, 127, "%s/Project_index_%s.ini",
-				get_model_path(i), model);
-			printf("try to read from model_path: %s\n", model_path);
-			ret = parse_model_logofile(i, model_path, DEFAULT_SECTION);
+			if (i) {
+				snprintf(model_ini_path, 127, "%s%d/Project_index_%s.ini",
+					 model_path, i, model_val);
+			} else {
+				snprintf(model_ini_path, 127, "%s/Project_index_%s.ini",
+					 model_path, model_val);
+			}
+			snprintf(config_sec, 63, "%s", DEFAULT_SECTION);
+			ret = parse_model_logofile(i, model_ini_path, config_sec);
 		}
+		ALOGI("%s: %s: %s %s\n",
+		      __func__, model_ini_path, config_sec, ret ? "fail" : "ok");
 		if (ret == 0)
 			break;
 	}
@@ -817,9 +786,9 @@ int handle_model_logofile(void)
 
 int handle_model_sum(void)
 {
-	char str[32], model_val[64];
+	char str[32], model_val[64], config_sec[64];
+	char model_path[128], model_ini_path[128];
 	unsigned int print_flag;
-	char model_path[128];
 	int i, cnt_max, ret = 0;
 
 	print_flag = env_get_ulong("model_debug_print", 10, 0xffff);
@@ -833,16 +802,27 @@ int handle_model_sum(void)
 		ret = get_panel_model_name_param(i, model_val, 64, str, 32);
 		if (ret)
 			continue;
+		snprintf(model_path, 127, "%s", get_model_path(i));
 
-		ALOGI("%s: %s: %s\n", __func__, str, model_val);
-		ret = parse_model_sum(i, get_model_sum_path(i), model_val);
+		if (i)
+			snprintf(model_ini_path, 127, "%s/model%d_sum.ini", model_path, i);
+		else
+			snprintf(model_ini_path, 127, "%s/model_sum.ini", model_path);
+		snprintf(config_sec, 63, "%s", model_val);
+		ret = parse_model_sum(i, model_ini_path, config_sec);
 		if (ret < 0) {
-			snprintf(model_path, 127, "%s/Project_index_%s.ini",
-				get_model_path(i), model_val);
-			ret = parse_model_sum(i, model_path, DEFAULT_SECTION);
-			ALOGD("model_sum try to read from model_path: %s %s\n",
-			      model_path, ret ? "fail" : "ok");
+			if (i) {
+				snprintf(model_ini_path, 127, "%s%d/Project_index_%s.ini",
+					 model_path, i, model_val);
+			} else {
+				snprintf(model_ini_path, 127, "%s/Project_index_%s.ini",
+					 model_path, model_val);
+			}
+			snprintf(config_sec, 63, "%s", DEFAULT_SECTION);
+			ret = parse_model_sum(i, model_ini_path, config_sec);
 		}
+		ALOGI("%s: %s: %s %s\n",
+		      __func__, model_ini_path, config_sec, ret ? "fail" : "ok");
 	}
 
 	return 0;
@@ -1002,30 +982,38 @@ int parse_model_dtbo(int index, const char *file_name, char *model_name)
 
 int handle_check_dtbo(void)
 {
-	char *model, str[15];
-	int i;
+	char str[32], model_val[64], config_sec[64];
+	char model_path[128], model_ini_path[128];
+	int i, cnt_max;
 	int ret = 1;
-	char model_path[128];
 
-	for (i = 0; i < 3; i++) {
-		if (i == 0)
-			sprintf(str, "model_name");
-		else
-			sprintf(str, "model%d_name", i);
-
-		model = env_get(str);
-		if (!model) {
-			debug("%s: no %s\n", __func__, str);
+	cnt_max = get_model_multi_max_cnt();
+	for (i = 0; i < cnt_max; i++) {
+		ret = get_panel_model_name_param(i, model_val, 64, str, 32);
+		if (ret)
 			continue;
-		}
-		debug("%s: %s: %s\n", __func__, str, model);
-		ret = parse_model_dtbo(i, get_model_sum_path(i), model);
+		snprintf(model_path, 127, "%s", get_model_path(i));
+
+		if (i)
+			snprintf(model_ini_path, 127, "%s/model%d_sum.ini", model_path, i);
+		else
+			snprintf(model_ini_path, 127, "%s/model_sum.ini", model_path);
+
+		snprintf(config_sec, 63, "%s", model_val);
+		ret = parse_model_dtbo(i, model_ini_path, config_sec);
 		if (ret != 0) {
-			snprintf(model_path, 127, "%s/Project_index_%s.ini",
-				get_model_path(i), model);
-			debug("try to read dtbo index from model_path: %s\n", model_path);
-			ret = parse_model_dtbo(i, model_path, "DTBO");
+			if (i) {
+				snprintf(model_ini_path, 127, "%s%d/Project_index_%s.ini",
+					 model_path, i, model_val);
+			} else {
+				snprintf(model_ini_path, 127, "%s/Project_index_%s.ini",
+					 model_path, model_val);
+			}
+			snprintf(config_sec, 63, "%s", "DTBO");
+			ret = parse_model_dtbo(i, model_ini_path, config_sec);
 		}
+		ALOGI("%s: %s: %s %s\n",
+		      __func__, model_ini_path, config_sec, ret ? "fail" : "ok");
 		if (ret == 0)
 			break;
 	}
@@ -1124,33 +1112,38 @@ int parse_model_powermode(int index, const char *file_name, char *model_name)
 
 int handle_model_powermode(void)
 {
-	char *model, str[15];
+	char str[32], model_val[64], config_sec[64];
+	char model_path[128], model_ini_path[128];
 	int i, cnt_max;
-	int ret = -1;
-	char model_path[128];
+	int ret = 1;
 
 	cnt_max = get_model_multi_max_cnt();
 	for (i = 0; i < cnt_max; i++) {
-		if (i == 0)
-			sprintf(str, "model_name");
-		else
-			sprintf(str, "model%d_name", i);
-
-		model = env_get(str);
-		if (!model) {
-			ALOGD("%s: no %s\n", __func__, str);
+		ret = get_panel_model_name_param(i, model_val, 64, str, 32);
+		if (ret)
 			continue;
-		}
-		ALOGI("%s: %s: %s\n", __func__, str, model);
+		snprintf(model_path, 127, "%s", get_model_path(i));
 
-		ret = parse_model_powermode(i, get_model_sum_path(i), DEFAULT_MODEL_NAME);
+		if (i)
+			snprintf(model_ini_path, 127, "%s/model%d_sum.ini", model_path, i);
+		else
+			snprintf(model_ini_path, 127, "%s/model_sum.ini", model_path);
+		snprintf(config_sec, 63, "%s", DEFAULT_MODEL_NAME);
+
+		ret = parse_model_powermode(i, model_ini_path, config_sec);
 		if (ret != 0) {
-			snprintf(model_path, 127, "%s/Project_index_%s.ini",
-			        get_model_path(i), model);
-			ALOGD("try to read from model_path: %s\n", model_path);
-			ret = parse_model_powermode(i, model_path, DEFAULT_SECTION);
+			if (i) {
+				snprintf(model_ini_path, 127, "%s%d/Project_index_%s.ini",
+					 model_path, i, model_val);
+			} else {
+				snprintf(model_ini_path, 127, "%s/Project_index_%s.ini",
+					 model_path, model_val);
+			}
+			snprintf(config_sec, 63, "%s", DEFAULT_SECTION);
+			ret = parse_model_powermode(i, model_ini_path, config_sec);
 		}
-
+		ALOGI("%s: %s: %s %s\n",
+		      __func__, model_ini_path, config_sec, ret ? "fail" : "ok");
 		if (ret != 0)
 			continue;
 	}
