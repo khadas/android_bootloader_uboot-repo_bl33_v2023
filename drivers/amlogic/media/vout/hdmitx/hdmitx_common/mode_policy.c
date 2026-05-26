@@ -709,6 +709,88 @@ int get_depth(char *color_attribute)
     return depth;
 }
 
+static bool get_highest_vesa_hdr_mode(struct meson_policy_in *input,
+                                      struct meson_policy_out *output,
+                                      enum meson_mode_policy policy) {
+    meson_mode_info_t *modes_ptr = input->con_info.modes;
+    meson_mode_info_t *best_mode_ptr = NULL;
+    char best_color_attr[MESON_MODE_LEN] = {0};
+    enum meson_mode_policy actual_policy = policy;
+
+    /* Check input parameters and mode list */
+    if (!modes_ptr || input->con_info.modes_size <= 0) {
+        return false;
+    }
+
+    /* Determine actual policy if BEST is selected */
+    if (policy == MESON_POLICY_BEST) {
+        actual_policy = input->con_info.isframeratepriority ? MESON_POLICY_FRAMERATE : MESON_POLICY_RESOLUTION;
+    }
+
+    for (int i = 0; i < input->con_info.modes_size; i++) {
+        meson_mode_info_t *it = &modes_ptr[i];
+        int len = strlen(it->name);
+
+        /* Filter out non-VESA modes (must end with 'V') */
+        if (len == 0 || it->name[len - 1] != 'V')
+            continue;
+
+        /* Check if this specific VESA mode supports HDR (10-bit etc.) */
+        if (meson_mode_support_mode(input->con_info.conn_type, MESON_HDR10_PRIORITY, it->name) == 0) {
+            bool is_better = false;
+
+            if (!best_mode_ptr) {
+                is_better = true;
+            } else if (actual_policy == MESON_POLICY_FRAMERATE) {
+                /* Frame rate priority */
+                if (it->refresh_rate > best_mode_ptr->refresh_rate) {
+                    is_better = true;
+                } else if (it->refresh_rate == best_mode_ptr->refresh_rate) {
+                    if (it->pixel_w > best_mode_ptr->pixel_w && it->pixel_h > best_mode_ptr->pixel_h)
+                        is_better = true;
+                }
+            } else if (actual_policy == MESON_POLICY_RESOLUTION) {
+                /* Resolution priority */
+                if (it->pixel_h > best_mode_ptr->pixel_h) {
+                    is_better = true;
+                } else if (it->pixel_h == best_mode_ptr->pixel_h) {
+                    if (it->pixel_w > best_mode_ptr->pixel_w) {
+                        is_better = true;
+                    } else if (it->refresh_rate > best_mode_ptr->refresh_rate) {
+                        is_better = true;
+                    }
+                }
+            }
+
+            if (is_better) {
+                best_mode_ptr = it;
+            }
+        }
+    }
+
+    if (best_mode_ptr) {
+        strlcpy(output->displaymode, best_mode_ptr->name, sizeof(output->displaymode));
+
+        /* * Determine the best color attribute for this VESA HDR mode.
+         * If the user hasn't forced a best colorspace and the specific ubootenv
+         * color is supported, use it. Otherwise, calculate the best available.
+         */
+        if (!input->con_info.is_bestcolorspace &&
+            mode_support_check(output->displaymode, input->con_info.ubootenv_colorattr, input)) {
+            strlcpy(output->deepcolor, input->con_info.ubootenv_colorattr, sizeof(output->deepcolor));
+        } else {
+            get_best_color_attr(input, output->displaymode, best_color_attr);
+            strlcpy(output->deepcolor, best_color_attr, sizeof(output->deepcolor));
+        }
+
+        SYS_LOGI("%s preferred VESA HDR mode:[%s], deep color:[%s]\n",
+                 __FUNCTION__, output->displaymode, output->deepcolor);
+        return true;
+    }
+
+    return false;
+}
+
 static bool hdr_scene_process(struct meson_policy_in *input,
                               struct meson_policy_out *output,
                               enum meson_mode_policy policy) {
@@ -958,6 +1040,19 @@ static bool hdr_scene_process(struct meson_policy_in *input,
         }
     }
 
+
+    /* Fallback to VESA HDR mode if no CTA HDR mode is found.
+     * Crucial for DP monitors operating heavily on VESA timings.
+     */
+    if (!find && input->con_info.conn_type == MESON_MODE_DP) {
+        SYS_LOGI("%s No CTA HDR mode found, fallback to VESA HDR mode searching.\n", __FUNCTION__);
+        find = get_highest_vesa_hdr_mode(input, output, policy);
+        if (find) {
+            /* VESA modes usually do not require fractional refresh rate conversions */
+            need_frac_check = false;
+        }
+    }
+
     if (need_frac_check) {
         const char * mode_result = find_frac_preferred_mode(preferred_frac, output->displaymode);
         strlcpy(output->displaymode, mode_result, sizeof(output->displaymode));
@@ -966,11 +1061,77 @@ static bool hdr_scene_process(struct meson_policy_in *input,
     return find;
 }
 
+static bool get_highest_vesa_mode_by_policy(struct meson_policy_in *input,
+                                            char *mode, enum meson_mode_policy policy) {
+    meson_mode_info_t *modes_ptr = input->con_info.modes;
+    meson_mode_info_t *config_ptr = NULL;
+    enum meson_mode_policy actual_policy = policy;
+
+    /* Check input parameters and mode list */
+    if (!modes_ptr || input->con_info.modes_size <= 0) {
+        return false;
+    }
+
+    /* Determine actual policy if BEST is selected */
+    if (policy == MESON_POLICY_BEST) {
+        actual_policy = input->con_info.isframeratepriority ? MESON_POLICY_FRAMERATE : MESON_POLICY_RESOLUTION;
+    }
+
+    for (int i = 0; i < input->con_info.modes_size; i++) {
+        meson_mode_info_t *it = &modes_ptr[i];
+        int len = strlen(it->name);
+
+        /* Filter out non-VESA modes (must end with 'V') */
+        if (len == 0 || it->name[len - 1] != 'V')
+            continue;
+
+        if (!config_ptr) {
+            config_ptr = it;
+            continue;
+        }
+
+        if (actual_policy == MESON_POLICY_FRAMERATE)  {
+            /*
+             * Frame rate policy: choose the mode which has the highest refresh rate.
+             * If the refresh rate is the same, then find the highest resolution.
+             */
+            if (config_ptr->refresh_rate < it->refresh_rate) {
+                config_ptr = it;
+            } else if (config_ptr->refresh_rate == it->refresh_rate) {
+                if (config_ptr->pixel_w < it->pixel_w && config_ptr->pixel_h < it->pixel_h)
+                    config_ptr = it;
+            }
+        } else if (actual_policy == MESON_POLICY_RESOLUTION) {
+            /*
+             * Resolution policy: choose the mode which has the highest resolution.
+             * If the resolution is the same, then find the highest refresh rate.
+             */
+            if (config_ptr->pixel_h < it->pixel_h) {
+                config_ptr = it;
+            } else if (config_ptr->pixel_h == it->pixel_h) {
+                if (config_ptr->pixel_w < it->pixel_w) {
+                    config_ptr = it;
+                } else if (config_ptr->refresh_rate < it->refresh_rate) {
+                    config_ptr = it;
+                }
+            }
+        }
+    }
+
+    if (config_ptr) {
+        strcpy(mode, config_ptr->name);
+        SYS_LOGI("%s preferred VESA mode:[%s]\n", __FUNCTION__, mode);
+        return true;
+    }
+
+    return false;
+}
 
 static void get_highest_mode_by_policy(struct meson_policy_in *input,
                                         char *mode, enum meson_mode_policy policy) {
     const char **resolution_list = NULL;
     int resolution_list_length   = 0;
+    bool found_cta_mode = false;
 
     const char **tmp_framerate_list = MODE_FRAMERATE_FIRST;
     int tmp_framerate_list_length   = ARRAY_SIZE(MODE_FRAMERATE_FIRST);
@@ -978,9 +1139,7 @@ static void get_highest_mode_by_policy(struct meson_policy_in *input,
     const char **tmp_resolution_list = MODE_RESOLUTION_FIRST;
     int tmp_resolution_list_length   = ARRAY_SIZE(MODE_RESOLUTION_FIRST);
 
-    /*
-     * check prefer 50hz
-     */
+    /* Check prefer 50hz */
     if (input->con_info.is_preferred_50hz) {
         tmp_framerate_list = MODE_FRAMERATE_FIRST_50HZ;
         tmp_framerate_list_length = ARRAY_SIZE(MODE_FRAMERATE_FIRST_50HZ);
@@ -988,9 +1147,7 @@ static void get_highest_mode_by_policy(struct meson_policy_in *input,
         tmp_resolution_list_length = ARRAY_SIZE(MODE_RESOLUTION_FIRST_50HZ);
     }
 
-    /*
-     * choose base table
-     */
+    /* Choose base table */
     if (policy == MESON_POLICY_BEST) {
         if (input->con_info.isframeratepriority) {
             resolution_list        = tmp_framerate_list;
@@ -1010,14 +1167,21 @@ static void get_highest_mode_by_policy(struct meson_policy_in *input,
         resolution_list_length = tmp_framerate_list_length;
     }
 
-    /*
-     * find preferred mode
-     */
+    /* Find preferred CTA mode */
     for (int i = resolution_list_length - 1; i >= 0 ; i--) {
         if (is_support_mode(input, resolution_list[i])) {
             strcpy(mode, resolution_list[i]);
-            SYS_LOGI("%s preferred mode:[%s]\n", __FUNCTION__, mode);
+            SYS_LOGI("%s preferred CTA mode:[%s]\n", __FUNCTION__, mode);
+            found_cta_mode = true;
             break;
+        }
+    }
+
+    /* Fallback: If no CTA mode is found, search for the best VESA mode */
+    if (!found_cta_mode && input->con_info.conn_type == MESON_MODE_DP) {
+        SYS_LOGI("%s No CTA mode found, fallback to VESA mode searching.\n", __FUNCTION__);
+        if (!get_highest_vesa_mode_by_policy(input, mode, policy)) {
+            SYS_LOGE("%s Failed to find any suitable CTA or VESA mode!\n", __FUNCTION__);
         }
     }
 }
