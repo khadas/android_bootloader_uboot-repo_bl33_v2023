@@ -21,10 +21,10 @@ bool support_LL_YCbCr_422_12BIT(struct meson_hdr_info *info);
 bool support_LL_RGB_444_10BIT(struct meson_hdr_info *info);
 bool support_LL_RGB_444_12BIT(struct meson_hdr_info *info);
 bool support_DV_VSVDB_PARITY(struct meson_hdr_info *info);
-bool is_support_hdmimode(struct meson_policy_in *input, const char* mode);
+bool is_support_mode(struct meson_policy_in *input, const char* mode);
 bool is_support_color_format(struct meson_policy_in *input, const char* color_format);
-bool is_hdmi_edid_parserok(struct meson_policy_in *input);
-bool is_hdmi_dc_cap_ok(struct meson_policy_in *input);
+bool is_edid_parserok(struct meson_policy_in *input);
+bool is_dc_cap_ok(struct meson_policy_in *input);
 bool mode_support_check(const char *mode, const char * color, struct meson_policy_in *input);
 bool find_brr_mode(const char *mode, struct meson_policy_in *input, char* outputmode, int outputmode_size);
 /*
