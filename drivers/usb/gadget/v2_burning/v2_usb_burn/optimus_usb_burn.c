@@ -14,8 +14,8 @@ int optimus_burn_package_in_usb(const char *sdc_cfg_file)
 {
 	int rcode = 0;
 
-	DWN_MSG("usb start\n");
-	rcode = run_command("usb start", 0);
+	DWN_MSG("usb start;usb reset\n");
+	rcode = run_command("usb start;usb reset", 0);
 	if (rcode) {
 		DWN_ERR("Fail in init usb host, Does usb host not plugged in?\n");
 		return __LINE__;
@@ -54,8 +54,10 @@ int do_usb_burn(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 
 	setenv("usb_update", "1");
 	optimus_work_mode_set(OPTIMUS_WORK_MODE_UDISK_PRODUCE);
-	run_command("setenv display_layer osd0", 0);
 	run_command("osd clear", 0);
+	if (!env_get("upgrade_display_prepare"))
+		env_set("upgrade_display_prepare", _UPGRADE_DISPLAY_PREPARE);
+	run_command("printenv upgrade_display_prepare; run upgrade_display_prepare;", 0);
 	show_logo_to_report_burning();//indicate enter flow of burning! when 'run update'
 	if (optimus_led_open(LED_TYPE_PWM)) {
 		DWN_ERR("Fail to open led for burn\n");

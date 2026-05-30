@@ -21,6 +21,7 @@ config SUPPORT_SDC_KEYBURN
 
 config SD_BURNING_SUPPORT_UI
 	depends on CMD_BMP
+	default y
 	bool "AML factory sdcard and usb disk with UI progress info"
 	---help---
 	  Say Y here if you want to support sdcard and usb disk with UI progress info

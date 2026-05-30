@@ -73,5 +73,11 @@ int video_res_prepare_for_upgrade(HIMAGE hImg);
 
 #endif//#if CONFIG_SD_BURNING_SUPPORT_UI
 
+#define _UPGRADE_DISPLAY_PREPARE "echo upgrade display prepare 22;" \
+	"setenv display_on_smp 0; setenv fb_for_4k2k 0;" \
+	"setenv jpg_logo false; setenv display_layer osd0;" \
+	"setenv display_bpp 16; setenv display_color_index 16;"
+#define _UPGRADE_SWAP_XY_ 0
+
 #endif//ifndef __OPTIMUS_PROGRESS_UI__
 

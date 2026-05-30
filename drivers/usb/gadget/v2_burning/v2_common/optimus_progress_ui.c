@@ -19,9 +19,9 @@ extern int lcd_drawchars (ushort x, ushort y, uchar *str, int count);
 
 #ifdef CONFIG_AML_VOUT
 #ifdef OSD_SCALE_ENABLE
-#define _VIDEO_DEV_OPEN "hdmitx hpd;echo 1;osd open;echo 2;osd clear;echo 22;vout output ${outputmode};bmp scale;"
+#define _VIDEO_DEV_OPEN "echo 00;hdmitx hpd;hdmitx get_parse_edid; echo 1;osd open;echo 2;osd clear;echo 22;vout output ${outputmode};"
 #else
-#define _VIDEO_DEV_OPEN "hdmitx hpd;osd open;osd clear;vout output ${outputmode};"
+#define _VIDEO_DEV_OPEN "hdmitx hpd;hdmitx get_parse_edid; osd open;osd clear;vout output ${outputmode};"
 #endif//#ifdef OSD_SCALE_ENABLE
 #else
 #define _VIDEO_DEV_OPEN "video dev bl_on;"
@@ -91,7 +91,6 @@ static int optimus_prepare_upgrading_bmps(HIMAGE hImg)
 //if env upgrade_logo_offset exist, use bmp resources existed in memory
 int video_res_prepare_for_upgrade(HIMAGE hImg)
 {
-	const char *env_name  = NULL;
 	int ret = 0;
 
 	memset((void *)UpgradeLogoAddr, 0, 16);//clear to force reload whole logo.img
@@ -110,13 +109,17 @@ int video_res_prepare_for_upgrade(HIMAGE hImg)
 #endif// #ifdef CONFIG_VIDEO_AMLLCD
 
 	DWN_MSG("echo video prepare for upgrade\n");
-	env_name = _VIDEO_DEV_OPEN;
-	ret = run_command(env_name, 0);
+	if (!env_get("upgrade_display_prepare"))
+		env_set("upgrade_display_prepare", _UPGRADE_DISPLAY_PREPARE);
+	if (!env_get("upgrade_display_init"))
+		env_set("upgrade_display_init", _VIDEO_DEV_OPEN);
+	ret = run_command("run upgrade_display_prepare", 0);
+	ret = run_command("run upgrade_display_init", 0);
+	run_command("bmp scale", 0);
 	/*if (ret) goto _fail;*/
 
-	return 0;
-
-	DWN_ERR("Fail in run_command[%s]\n", env_name);
+	if (ret)
+		DWN_ERR("Fail in run_command[%s]\n", "run upgrade_display_init");
 	return ret;
 }
 
@@ -287,6 +290,9 @@ int optimus_progress_ui_set_unfocus_bkg(__hdle hUiProgress, unsigned int long un
 		*pUiProgress->nProgressBarOnePercent_f / bkgWidth;
 	int progressBarX            = pUiProgress->nextProgressBarX;
 	const int progressBarY      = pUiProgress->progressBarY_f;
+#if _UPGRADE_SWAP_XY_
+	const int fbHeight = env_get_ulong("fb_height", 10, 0);
+#endif//#if _UPGRADE_SWAP_XY_
 	int i = 0;
 
 	//allow width not equal, but height must equal!
@@ -300,7 +306,11 @@ int optimus_progress_ui_set_unfocus_bkg(__hdle hUiProgress, unsigned int long un
 	for (i = 0; i < nProgressBar; ++i) {
 		char cmd[64];
 
+#if _UPGRADE_SWAP_XY_
+		sprintf(cmd, "bmp display 0x%lx %d %d", unfocusBmpAddr, progressBarY, fbHeight + bkgWidth - progressBarX);
+#else
 		sprintf(cmd, "bmp display 0x%lx %d %d", unfocusBmpAddr, progressBarX, progressBarY);
+#endif//#if _UPGRADE_SWAP_XY_
 		if (run_command(cmd, 0)) {
 			DWN_ERR("Fail to in cmd[%s]\n", cmd);
 			show_logo_report_burn_ui_error();
@@ -341,6 +351,9 @@ int optimus_progress_ui_direct_update_progress(__hdle hUiProgress, const int per
 	UiProgress_t *pUiProgress = (UiProgress_t *)hUiProgress;
 	const int     nPercents   = percents - pUiProgress->curPercent;
 	const int     nProgressBar = nPercents *pUiProgress->nProgressBarOnePercent_f / pUiProgress->progressBarWidth_f;
+#if _UPGRADE_SWAP_XY_
+	const int    fbHeight = env_get_ulong("fb_height", 10, 0);
+#endif//#if _UPGRADE_SWAP_XY_
 	int   i = 0;
 
 	//if already up to this user percents, not need to update yet!
@@ -365,7 +378,11 @@ int optimus_progress_ui_direct_update_progress(__hdle hUiProgress, const int per
 		const unsigned int bmpAddr          = pUiProgress->bmpAddr_f;
 		char cmd[64];
 
+#if _UPGRADE_SWAP_XY_
+		sprintf(cmd, "bmp display %x %d %d ", bmpAddr, progressBarY, fbHeight + pUiProgress->progressBarWidth_f - progressBarX);
+#else
 		sprintf(cmd, "bmp display %x %d %d ", bmpAddr, progressBarX, progressBarY);
+#endif//#if _UPGRADE_SWAP_XY_
 		if (run_command(cmd, 0)) {
 			DWN_ERR("Fail to in cmd[%s]\n", cmd);
 			show_logo_report_burn_ui_error();
@@ -426,8 +443,13 @@ __hdle optimus_progress_ui_request_for_sdc_burn(void)
 {
 	__hdle hUiProgress = NULL;
 	unsigned int barAddr = simple_strtoul(getenv("upgrade_bar_offset"), NULL, 0);
+#if _UPGRADE_SWAP_XY_
+	unsigned int display_width = simple_strtoul(getenv("fb_height"), NULL, 0);
+	unsigned int display_height = simple_strtoul(getenv("fb_width"), NULL, 0);
+#else
 	unsigned int display_width = simple_strtoul(getenv("fb_width"), NULL, 0);
 	unsigned int display_height = simple_strtoul(getenv("fb_height"), NULL, 0);
+#endif//#if _UPGRADE_SWAP_XY_
 	bmp_header_t *upgrading  = (bmp_header_t *)simple_strtoul(getenv("upgrade_upgrading_offset"), NULL, 0);
 	const unsigned int loadingHeight = upgrading ? upgrading->height : 0;
 	const unsigned int barYCor       =
@@ -539,7 +561,8 @@ static int do_progress_bar_test(cmd_tbl_t *cmdtp, int flag, int argc, char *cons
 	}
 
 	run_command("imgread res logo $loadaddr; unpackimg $loadaddr", 0);
-	run_command("setenv outputmode 1080p60hz;", 0);
+	run_command("run upgrade_display_prepare;", 0);
+	run_command("run upgrade_display_init;", 0);
 
 	if (!hProgressBar) {
 		unsigned int barAddr = simple_strtoul(getenv("upgrade_bar_offset"), NULL, 0);
