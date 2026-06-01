@@ -104,7 +104,11 @@ typedef struct meson_mode_info {
     char name[MESON_MODE_LEN];
     uint32_t dpi_x, dpi_y;
     uint32_t pixel_w, pixel_h;
+#ifndef __UBOOT__
     float refresh_rate;
+#else
+    uint32_t refresh_rate;
+#endif
     int32_t group_id;
 } meson_mode_info_t;
 
