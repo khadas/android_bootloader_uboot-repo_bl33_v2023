@@ -426,6 +426,12 @@ int checkhw(char * name)
 #endif
 
 	switch (ddr_size) {
+	case 0x60000000:
+		if (cpu_id.chip_rev == 0xA)
+			strcpy(loc_name, "t5m-reva_t963d4_ay301-1.5g\0");
+		else if (cpu_id.chip_rev == 0xB)
+			strcpy(loc_name, "t5m_t963d4_ay301-1.5g\0");
+		break;
 	case 0x80000000:
 		if (cpu_id.chip_rev == 0xA)
 			strcpy(loc_name, "t5m-reva_t963d4_ay301-2g\0");
