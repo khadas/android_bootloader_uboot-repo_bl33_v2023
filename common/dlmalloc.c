@@ -1828,6 +1828,9 @@ Void_t* rEALLOc(Void_t* oldmem, size_t bytes)
 
 	if (bytes <= 0)
 		return NULL;
+	if (bytes < ARCH_DMA_MINALIGN)
+		bytes = ARCH_DMA_MINALIGN;
+
 	if (!oldmem)
 		return mALLOc(bytes);
 
@@ -1880,6 +1883,8 @@ Void_t* rEALLOc(oldmem, bytes) Void_t* oldmem; size_t bytes;
 #endif
 
   if ((long)bytes < 0) return NULL;
+  if (bytes < ARCH_DMA_MINALIGN)
+	bytes = ARCH_DMA_MINALIGN;
 
   /* realloc of null is supposed to be same as malloc */
   if (oldmem == NULL) return mALLOc(bytes);
@@ -2145,6 +2150,8 @@ Void_t* mEMALIGn(alignment, bytes) size_t alignment; size_t bytes;
   long      remainder_size;   /* its size */
 
   if ((long)bytes < 0) return NULL;
+  if (bytes < ARCH_DMA_MINALIGN)
+	bytes = ARCH_DMA_MINALIGN;
 
 #if CONFIG_VAL(SYS_MALLOC_F_LEN)
 	if (!(gd->flags & GD_FLG_FULL_MALLOC_INIT)) {
@@ -2329,7 +2336,6 @@ Void_t* cALLOc(n, elem_size) size_t n; size_t elem_size;
 
   INTERNAL_SIZE_T sz = n * elem_size;
 
-
   /* check if expand_top called, in which case don't need to clear */
 #ifdef CONFIG_SYS_MALLOC_CLEAR_ON_INIT
 #if MORECORE_CLEARS
@@ -2337,6 +2343,8 @@ Void_t* cALLOc(n, elem_size) size_t n; size_t elem_size;
   INTERNAL_SIZE_T oldtopsize = chunksize(top);
 #endif
 #endif
+	if (sz < ARCH_DMA_MINALIGN)
+		sz = ARCH_DMA_MINALIGN;
   Void_t* mem = mALLOc (sz);
 
   if ((long)n < 0) return NULL;
