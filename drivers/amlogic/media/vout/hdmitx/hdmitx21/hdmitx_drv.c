@@ -1965,7 +1965,7 @@ static void hdmitx_set_scdc_div40(bool div40)
 
 	data |= scram_en;
 	data |= (clk_ratio << 1);
-	scdc21_wr_sink(addr, data, 1);
+	scdc21_wr_sink(addr, data);
 }
 
 static void set_t7_top_div40(bool div40)

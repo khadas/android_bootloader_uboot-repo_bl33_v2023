@@ -744,8 +744,11 @@ static void disp_cap_show(struct hdmitx_dev *hdev)
 	enum hdmi_vic vic;
 	int i = 0;
 	int vic_len = prxcap->VIC_count + VESA_MAX_TIMING;
-	int *edid_vics = vmalloc(vic_len * sizeof(int));
+	int *edid_vics = malloc(vic_len * sizeof(int));
 	enum hdmi_vic prefer_vic = HDMI_0_UNKNOWN;
+
+	if (!edid_vics)
+		return;
 
 	memset(edid_vics, 0, vic_len * sizeof(int));
 
@@ -805,7 +808,7 @@ static void disp_cap_show(struct hdmitx_dev *hdev)
 		vic = prxcap->y420_vic[i];
 		printf("420vic:%d\n", vic);
 	}
-	vfree(edid_vics);
+	free(edid_vics);
 }
 
 static void vesa_cap_show(struct hdmitx_dev *hdev)
@@ -1688,7 +1691,8 @@ static int _do_get_parse_edid(cmd_tbl_t *cmdtp, int flag, int argc, char *const 
 		if (is_mode_name_frac(hdmimode))
 			convert_name_frac2int(hdmimode, tmp_sel_hdmimode);
 		else
-			memcpy(tmp_sel_hdmimode, hdmimode, sizeof(hdmimode));
+			snprintf(tmp_sel_hdmimode, sizeof(tmp_sel_hdmimode), "%s", hdmimode);
+
 		para = hdmitx21_get_fmtpara(tmp_sel_hdmimode, colorattribute);
 		if (!hdmitx_common_validate_format_para(&hdev->tx_common, para)) {
 			mode_support = true;

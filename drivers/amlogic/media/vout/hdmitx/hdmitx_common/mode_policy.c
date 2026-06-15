@@ -1066,7 +1066,8 @@ static void get_outputmode(struct meson_policy_in *input,
 
     if (need_frac_check) {
         const char * mode_result = find_frac_preferred_mode(preferred_frac, mode);
-        strcpy(mode, mode_result);
+        if (mode_result && mode != mode_result)
+            strcpy(mode, mode_result);
     }
     SYS_LOGI("%s mode:%s\n", __FUNCTION__, mode);
 }

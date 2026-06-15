@@ -34,7 +34,7 @@ static u8 hdmi_infoframe_checksum(const u8 *ptr, size_t size)
 	for (i = 0; i < size; i++)
 		csum += ptr[i];
 
-	return 256 - csum;
+	return (u8)(-csum);
 }
 
 static void hdmi_infoframe_set_checksum(void *buffer, size_t size)

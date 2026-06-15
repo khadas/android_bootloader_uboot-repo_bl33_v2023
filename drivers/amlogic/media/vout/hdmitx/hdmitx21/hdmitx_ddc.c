@@ -316,9 +316,9 @@ void scdc21_rd_sink(u8 adr, u8 *val)
 	hdmitx_ddcm_read(0, DDC_SCDC_ADDR, adr, val, 1, TPI_DDC_CMD_SEQUENTIAL_READ);
 }
 
-void scdc21_wr_sink(u8 adr, u8 val, u16 len)
+void scdc21_wr_sink(u8 adr, u8 val)
 {
-	hdmitx_ddcm_write(0, DDC_SCDC_ADDR, adr, &val, len);
+	hdmitx_ddcm_write(0, DDC_SCDC_ADDR, adr, &val, 1);
 }
 
 /*
