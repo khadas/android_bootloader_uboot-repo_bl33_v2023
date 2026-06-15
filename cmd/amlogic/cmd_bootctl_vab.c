@@ -568,16 +568,6 @@ static int check_bootloader(int slot)
 		goto exit;
 	}
 
-	for (i = 0; i < BOOTLOADER_CHECK_SIZE; i++) {
-		if (buffer_src[i] != 0x00)
-			break;
-	}
-
-	if (i == BOOTLOADER_CHECK_SIZE) {
-		printf("%s header 2048 is all zero, skip\n", back_partname);
-		goto exit;
-	}
-
 	sha1_csum(buffer_src + 512, capacity_boot - 512, gensum0);
 
 	memset(buffer_src, 0, capacity_boot);
@@ -588,6 +578,17 @@ static int check_bootloader(int slot)
 		printf("Fail read %s\n", back_partname);
 		goto exit;
 	}
+
+	for (i = 0; i < BOOTLOADER_CHECK_SIZE; i++) {
+		if (buffer_src[i] != 0x00)
+			break;
+	}
+
+	if (i == BOOTLOADER_CHECK_SIZE) {
+		printf("%s header 2048 is all zero, skip\n", back_partname);
+		goto exit;
+	}
+
 	sha1_csum(buffer_src + 512, capacity_boot - 512, gensum1);
 
 	ret = memcmp(gensum0, gensum1, SHA1SUMLEN);
