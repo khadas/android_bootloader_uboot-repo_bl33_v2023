@@ -9,6 +9,7 @@
 #include <dm/uclass.h>
 #include <linux/err.h>
 #include <dm/device.h>
+#include <asm/amlogic/arch/efuse.h>
 
 static int get_gpio_status(int gpio_id)
 {
@@ -52,6 +53,7 @@ static int do_afm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		char *powermode = env_get("powermode");
 		char *otg_device = env_get("otg_device");
 		char *selinux = env_get("EnableSelinux");
+		char *secureboot = "";
 		char model_name[64] = {0}, model1_name[64] = {0}, model2_name[64] = {0};
 		char modelt_name[150] = {0};
 
@@ -71,6 +73,14 @@ static int do_afm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 			strcat(modelt_name, model2_name);
 		}
 		//printf("current %s: %s\n", str, model_name);
+
+		int ret = efuse_obj_get_data("FEAT_ENABLE_DEVICE_SCS_SIG");
+		if (ret || *efuse_field.data)
+			secureboot = "1";
+		else
+			secureboot = "0";
+		//printf("ret=%d, secureboot: %s\n", ret,secureboot);
+
 		printf("\n"
 			"model_name :     %s\n"
 			"serialno :       %s\n"
@@ -80,6 +90,7 @@ static int do_afm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 			"powermode :      %s\n"
 			"otg_device :     %s\n"
 			"selinux :        %s\n"
+			"secureboot :     %s\n"
 			, strlen(modelt_name) != 0 ? modelt_name : ""
 			, serialno != NULL? serialno : ""
 			, mac != NULL? mac : ""
@@ -87,7 +98,8 @@ static int do_afm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 			, silent != NULL? (!strcmp(silent, "0")? "on" : "off") : "on"
 			, powermode != NULL? powermode : ""
 			, otg_device != NULL? otg_device : ""
-			, selinux != NULL? selinux : "");
+			, selinux != NULL? selinux : ""
+			, secureboot != NULL? secureboot : "");
 		return 0;
 	}
 	if (argc == 4) {
