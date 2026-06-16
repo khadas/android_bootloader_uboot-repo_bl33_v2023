@@ -1172,6 +1172,7 @@ const char * const _aml_env_reserv_array[] = {
 	"need_erase_key",
 	"total_boot_time",
 	"usb_burn_state",
+	"udisk_burn_state",
 	"defenv_para",	//set in board_late_init
 	"rollback_reason",
 #ifndef CONFIG_CMD_CAR_PARAMS

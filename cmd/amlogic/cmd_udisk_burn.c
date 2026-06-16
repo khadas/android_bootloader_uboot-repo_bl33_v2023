@@ -476,15 +476,12 @@ int check_udisk_burn_fw(usb_upgrade_files_t *files)
 		printf("erase all unifykey\n");
 		run_command("mmc dev 1", 0);
 		run_command("emmc erase key", 0);
-		if (files->pid_count > 0 && files->pid_name[0] != '\0') {
-			printf("found valid pid file %s, trying to update pid via udisk package\n", files->pid_name);
-			int pid_ret = check_pid_update_udisk(files->pid_name, 0);
-			if (pid_ret == 0) {
-				printf("write pid from %s ok\n", files->pid_name);
-			} else {
-				printf("write pid from %s failed\n", files->pid_name);
-			}
-		}
+		env_set("udisk_burn_state", "1");
+#if CONFIG_IS_ENABLED(AML_UPDATE_ENV)
+		run_command("update_env_part -p udisk_burn_state;", 0);
+#else
+		run_command("defenv_reserv; saveenv;", 0);
+#endif
 	}
 	if (erase_pid_flag == 1) {
 		printf("erase pid\n");
@@ -553,6 +550,7 @@ int check_udisk_burn_fw(usb_upgrade_files_t *files)
 #else
 	run_command("defenv_reserv; saveenv;", 0);
 #endif
+
 	ret = run_command("usb_burn aml_sdc_burn.ini", 0);
 	printf("ret = %d\n", ret);
 	if (ret != 0) {
@@ -1237,36 +1235,38 @@ int check_pid_update_udisk(const char *file_name, int show_flag)
 		printf("write pid failed, actual pid: [%s]\n", pid);
 	}
 
-	__hdle hUiProgress = NULL;
-	int rcode = 0;
+	if (show_flag == 1) {
+		__hdle hUiProgress = NULL;
+		int rcode = 0;
 
-	if (video_res_prepare_for_upgrade(NULL)) {
-		printf("Fail when prepare bm res or init video for upgrade\n");
-		goto _update;
-	}
-	show_logo_to_report_burning();
+		if (video_res_prepare_for_upgrade(NULL)) {
+			printf("Fail when prepare bm res or init video for upgrade\n");
+			goto _update;
+		}
+		show_logo_to_report_burning();
 
-	hUiProgress = optimus_progress_ui_request_for_sdc_burn();
-	if (!hUiProgress) {
-		printf("request progress handle failed!\n");
-		goto _update;
-	}
-	optimus_progress_ui_direct_update_progress(hUiProgress, UPGRADE_STEPS_AFTER_DISK_INIT_OK);
-	rcode = optimus_progress_ui_set_smart_mode(hUiProgress, 200,
-			UPGRADE_STEPS_AFTER_BURN_BOOTLOADER_OK - UPGRADE_STEPS_AFTER_DISK_INIT_OK);
-	if (rcode) {
-		printf("Fail to set smart mode\n");
-		goto _update;
-	}
-	if (show_flag == 1)
+		hUiProgress = optimus_progress_ui_request_for_sdc_burn();
+		if (!hUiProgress) {
+			printf("request progress handle failed!\n");
+			goto _update;
+		}
+		optimus_progress_ui_direct_update_progress(hUiProgress, UPGRADE_STEPS_AFTER_DISK_INIT_OK);
+		rcode = optimus_progress_ui_set_smart_mode(hUiProgress, 200,
+				UPGRADE_STEPS_AFTER_BURN_BOOTLOADER_OK - UPGRADE_STEPS_AFTER_DISK_INIT_OK);
+		if (rcode) {
+			printf("Fail to set smart mode\n");
+			goto _update;
+		}
+
 		run_command("sleep 6", 0);
-	optimus_progress_ui_update_by_bytes(hUiProgress, 200);
+		optimus_progress_ui_update_by_bytes(hUiProgress, 200);
 
-_update:
-	if (hUiProgress)
-		optimus_progress_ui_report_upgrade_stat(hUiProgress, !rcode);
-	if (hUiProgress)
-		optimus_progress_ui_release(hUiProgress);
+	_update:
+		if (hUiProgress)
+			optimus_progress_ui_report_upgrade_stat(hUiProgress, !rcode);
+		if (hUiProgress)
+			optimus_progress_ui_release(hUiProgress);
+	}
 
 	return ret;
 }
@@ -1694,17 +1694,20 @@ static int do_udisk_check(cmd_tbl_t *cmdtp, int flag, int argc, char * const arg
 	int has_update = 0;
 	char *rebootmode = env_get("reboot_mode");
 	char *usb_burn_state = env_get("usb_burn_state");
+	char *udisk_burn_state = env_get("udisk_burn_state");
 
 	env_set("udisk_check", "0");
 
 	if (argc > 1)
 		return CMD_RET_USAGE;
 
+	printf("udisk_burn_state is %s\n", udisk_burn_state ? udisk_burn_state : "NULL");
 	printf("rebootmode is %s\n", rebootmode ? rebootmode : "NULL");
 	printf("usb_burn_state is %s\n", usb_burn_state ? usb_burn_state : "NULL");
 
 	int is_cold_boot = is_target_rebootmode(rebootmode);
 	int is_after_big_pkg = (usb_burn_state && !strcmp(usb_burn_state, "2"));
+	int is_udisk_state = (udisk_burn_state && !strcmp(udisk_burn_state, "1"));
 
 	if (is_cold_boot || is_after_big_pkg) {
 		ret = run_command("usb start 0", 0);
@@ -1720,6 +1723,23 @@ static int do_udisk_check(cmd_tbl_t *cmdtp, int flag, int argc, char * const arg
 		printf("U-disk check passed: Valid upgrade files found.\n");
 		env_set("jpg_logo", "false");
 		env_set("udisk_check", "true");
+
+		if (is_udisk_state && files.pid_count > 0 && files.pid_name[0] != '\0') {
+			printf("found valid pid file %s, update it\n", files.pid_name);
+			int pid_ret = check_pid_update_udisk(files.pid_name, 0);
+			if (pid_ret == 0) {
+				printf("write pid from %s ok\n", files.pid_name);
+				env_set("udisk_burn_state", "0");
+#if CONFIG_IS_ENABLED(AML_UPDATE_ENV)
+				run_command("update_env_part -p udisk_burn_state;", 0);
+#else
+				run_command("defenv_reserv; saveenv;", 0);
+#endif
+				run_command("reboot", 0);
+			} else {
+				printf("write pid from %s failed\n", files.pid_name);
+			}
+		}
 	}
 #endif
 
