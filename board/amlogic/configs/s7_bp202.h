@@ -106,10 +106,10 @@
 #ifndef CONFIG_PXP_DDR
 #define CONFIG_PREBOOT  \
 		"run bcb_cmd; "\
+		"run upgrade_key;" \
 		"run upgrade_check;"\
 		"run init_display;"\
 		"run cmdline_keys;"\
-		"run upgrade_key;" \
 		"bcb uboot-command;"\
 		"run switch_bootmode;"\
 		"run check_aocpu;"
