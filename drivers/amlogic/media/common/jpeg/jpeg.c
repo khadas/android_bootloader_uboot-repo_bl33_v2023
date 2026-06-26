@@ -1261,6 +1261,7 @@ static PJPG_INLINE uint8 clamp(int16 s)
    if ((uint16)s > 255U)
    {
       if (s < 0)
+         /* coverity[DEADCODE] */
          return 0;
       else if (s > 255)
          return 255;
@@ -1429,6 +1430,7 @@ static PJPG_INLINE uint8 addAndClamp(uint8 a, int16 b)
    if ((uint16)b > 255U)
    {
       if (b < 0)
+         /* coverity[DEADCODE] */
          return 0;
       else if (b > 255)
          return 255;
@@ -1444,6 +1446,7 @@ static PJPG_INLINE uint8 subAndClamp(uint8 a, int16 b)
    if ((uint16)b > 255U)
    {
       if (b < 0)
+         /* coverity[DEADCODE] */
          return 0;
       else if (b > 255)
          return 255;
@@ -1895,6 +1898,7 @@ static uint8 decodeNextMCU(void)
          if (status)
             return status;
       }
+      /* coverity[INTEGER_OVERFLOW] */
       gRestartsLeft--;
    }
 
@@ -1999,6 +2003,7 @@ unsigned char pjpeg_decode_mcu(void)
    if ((status) || (gCallbackStatus))
       return gCallbackStatus ? gCallbackStatus : status;
 
+   /* coverity[overflow_const] */
    gNumMCUSRemainingX--;
    if (!gNumMCUSRemainingX)
    {
