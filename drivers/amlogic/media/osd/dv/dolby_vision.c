@@ -1131,8 +1131,8 @@ static int dolby_core2_set(
 	int dolby_enable,
 	int lut_endian)
 {
-	uint32_t count;
-	int i;
+	uint32_t count = 0;
+	uint32_t i = 0;
 	uint32_t bypass_flag = 0;
 	uint32_t fb_height = 0;
 	char *fb_h = NULL;
@@ -2234,8 +2234,9 @@ void dolby_vision_process(void)
 	/* so we add another cmd to send this hdmi package solely*/
 }
 void dolbyvision_dump_setting() {
-	int i;
-	uint32_t *p;
+	uint32_t i = 0;
+	uint32_t *p = NULL;
+
 	if (!is_dolby_enable()) {
 		printf("dv is disabled\n");
 		return;
