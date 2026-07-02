@@ -157,7 +157,7 @@ uint32_t __ddr_parameter_reg_index[] __attribute__((section(".ddr_2acs_index")))
 #define DDR4_SKT   1
 #define DDR3_SKT   1
 #define CONFIG_BOARD_TIMMING
-
+#define ENABLE_DDR_WINDOW_FAST_BOOT 1
 ddr_set_ps0_only_t __ddr_setting[] __attribute__ ((section(".ddr_param"))) = {
 //{{0,}},
 // ddr_set_ps0_only_t __attribute__ ((aligned(8))) ddr_set_t_default[] = {
@@ -173,11 +173,22 @@ ddr_set_ps0_only_t __ddr_setting[] __attribute__ ((section(".ddr_param"))) = {
 	.cfg_board_common_setting.timming_struct_org_size =
 		sizeof(ddr_set_ps0_only_t),
 	.cfg_board_common_setting.timming_struct_real_size = 0,
-	.cfg_board_common_setting.fast_boot = {
-		0, 0, 0, 0
-	},
-	.cfg_board_common_setting.ddr_func = DDR_FUNC_CONFIG_AUTO_DET_DQ_PINMUX_FUNCTION,
-	//	DDR_FUNC_CONFIG_AUTO_DET_DQ_PINMUX_FUNCTION | DDR_FUNC_COPY_CHANNEL_CFG,
+#if ENABLE_DDR_WINDOW_FAST_BOOT
+		.cfg_board_common_setting.fast_boot = {
+			0x1, 0, 0x00, 0x0
+			//fast_boot[0]  enable
+			//fast_boot[1]  margin bit 0-3 read 4-7 write
+			//fast_boot[2]  offset bit 0-3 read 4-7 write
+			//fast_boot[3]  test index
+		},
+#else
+		.cfg_board_common_setting.fast_boot = {
+			0, 0, 0, 0
+		},
+#endif
+	.cfg_board_common_setting.ddr_func =
+		DDR_FUNC_CONFIG_AUTO_DET_DQ_PINMUX_FUNCTION,
+	//	DDR_FUNC_CONFIG_AUTO_DET_DQ_PINMUX_FUNCTION | DDR_FUNC_CONFIG_DFE_FUNCTION,
 	.cfg_board_common_setting.board_id = CONFIG_BOARD_ID_MASK,
 	.cfg_board_common_setting.DramType = CONFIG_DDR_TYPE_DDR4,
 	.cfg_board_common_setting.enable_lpddr4x_mode = 0,
@@ -940,11 +951,22 @@ ddr_set_ps0_only_t __ddr_setting[] __attribute__ ((section(".ddr_param"))) = {
 	.cfg_board_common_setting.timming_struct_org_size =
 		sizeof(ddr_set_ps0_only_t),
 	.cfg_board_common_setting.timming_struct_real_size = 0,
-	.cfg_board_common_setting.fast_boot = {
-		0, 0, 0, 0
-	},
-	.cfg_board_common_setting.ddr_func = DDR_FUNC_CONFIG_AUTO_DET_DQ_PINMUX_FUNCTION,
-	//	DDR_FUNC_CONFIG_AUTO_DET_DQ_PINMUX_FUNCTION | DDR_FUNC_COPY_CHANNEL_CFG,
+#if ENABLE_DDR_WINDOW_FAST_BOOT
+		.cfg_board_common_setting.fast_boot = {
+			0x1, 0, 0x00, 0x0
+			//fast_boot[0]  enable
+			//fast_boot[1]  margin bit 0-3 read 4-7 write
+			//fast_boot[2]  offset bit 0-3 read 4-7 write
+			//fast_boot[3]  test index
+		},
+#else
+		.cfg_board_common_setting.fast_boot = {
+			0, 0, 0, 0
+		},
+#endif
+	.cfg_board_common_setting.ddr_func =
+		DDR_FUNC_CONFIG_AUTO_DET_DQ_PINMUX_FUNCTION,
+	//	DDR_FUNC_CONFIG_AUTO_DET_DQ_PINMUX_FUNCTION | DDR_FUNC_CONFIG_DFE_FUNCTION,
 	.cfg_board_common_setting.board_id = CONFIG_BOARD_ID_MASK,
 	.cfg_board_common_setting.DramType = CONFIG_DDR_TYPE_DDR4,
 	.cfg_board_common_setting.enable_lpddr4x_mode = 0,

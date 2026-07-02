@@ -157,7 +157,7 @@ int misc_init_r(void)
 #ifdef CONFIG_DDR_FASTBOOT
 typedef struct __ddr_savedparams {
 	uint8_t d1[16];
-	uint32_t data[2048 / 4 - 16 / 4 - 32 / 4];
+	uint32_t data[3072 / 4 - 16 / 4 - 32 / 4];
 	uint8_t d2[32];
 } ddr_savedparams_t;
 
