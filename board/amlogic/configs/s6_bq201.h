@@ -88,6 +88,14 @@
 
 #define VOUT_DISPLAY_CMD          "vout boot_display; "
 
+/* define for debian system */
+#ifdef CONFIG_BUILD_DEBIAN_SYSTEM
+#include "s6_bq201_debian.h"
+#else
+#define SYSTEM_PRI_COMMANDS " \0"
+#define SYSTEM_PRI_ENV_SETTINGS  " \0"
+#endif
+
 //for common env list, please maintain it in board/amlogic/env/android_multidisplay.env
 #define CONFIG_EXTRA_ENV_SETTINGS \
 	"scramble_reg=0xfe02e030\0"\
@@ -98,6 +106,8 @@
 	"connector1_type=MIPI-A\0" \
 	"outputmode=1080p60hz\0"\
 	"outputmode2=1200x1920p60hz\0"\
+	SYSTEM_PRI_COMMANDS \
+	SYSTEM_PRI_ENV_SETTINGS \
 	"hdmimode=none\0"\
 	"display_on_smp=1\0"\
 	"qms_en=0\0"\

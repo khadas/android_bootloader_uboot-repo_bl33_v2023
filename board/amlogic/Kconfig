@@ -1153,6 +1153,11 @@ config TARGET_T6X_BU309
 
 endif
 
+config BUILD_DEBIAN_SYSTEM
+	bool "Config flag of building debian system"
+	help
+		Config flag of building debian system.
+
 # Amlogic boards
 
 source "board/amlogic/s4_ap222/Kconfig"

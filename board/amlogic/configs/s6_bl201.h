@@ -74,13 +74,21 @@
 #define CONFIG_SUPPORT_EMMC_RPMB 1
 #define CONFIG_AML_DEV_ID 1
 
+/* define for debian system */
+#ifdef CONFIG_BUILD_DEBIAN_SYSTEM
+#include "s6_bl201_debian.h"
+#else
+#define SYSTEM_PRI_COMMANDS " \0"
+#define SYSTEM_PRI_ENV_SETTINGS  " \0"
+#endif
+
 //for common env list, please maintain it in board/amlogic/env/linux.env
 #define CONFIG_EXTRA_ENV_SETTINGS \
 	"scramble_reg=0xfe02e030\0"\
 	"uart_base=0xfe07a000\0"\
 	"usb_burning=" CONFIG_USB_TOOL_ENTRY "\0"\
-	"outputmode=1080p60hz\0"\
-	"connector0_type=HDMI-A-A\0" \
+	SYSTEM_PRI_COMMANDS \
+	SYSTEM_PRI_ENV_SETTINGS \
 	"hdmimode=none\0"\
 	"qms_en=1\0"\
 	"colorattribute=444,8bit\0"\
