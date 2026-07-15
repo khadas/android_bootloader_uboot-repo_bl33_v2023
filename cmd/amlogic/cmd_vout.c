@@ -566,10 +566,11 @@ static int do_vout_display(cmd_tbl_t *cmdtp, int flag, int argc, char * const ar
 {
 	unsigned short on_connector_dev;
 
-	on_connector_dev = vout_connector_check(0);
+	on_connector_dev = vout_connector_check(2);
 	if (on_connector_dev < 0xffff) {
-		run_command("setenv display_layer " CONNECTOR0_OSD ";", 0);
-		aml_display_process(0);
+		run_command("setenv display_layer " CONNECTOR2_OSD ";", 0);
+		run_command("vout3 prepare ${outputmode3};", 0);
+		aml_display_process(2);
 	}
 
 	on_connector_dev = vout_connector_check(1);
@@ -579,13 +580,11 @@ static int do_vout_display(cmd_tbl_t *cmdtp, int flag, int argc, char * const ar
 		aml_display_process(1);
 	}
 
-	on_connector_dev = vout_connector_check(2);
+	on_connector_dev = vout_connector_check(0);
 	if (on_connector_dev < 0xffff) {
-		run_command("setenv display_layer " CONNECTOR2_OSD ";", 0);
-		run_command("vout3 prepare ${outputmode3};", 0);
-		aml_display_process(2);
+		run_command("setenv display_layer " CONNECTOR0_OSD ";", 0);
+		aml_display_process(0);
 	}
-
 	return CMD_RET_SUCCESS;
 }
 
