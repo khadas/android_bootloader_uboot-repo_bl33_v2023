@@ -22,6 +22,7 @@ extern "C" {
 #define MESON_DEFAULT_COLOR_FORMAT          "rgb,8bit"
 #define MESON_DEFAULT_HDMI_MODE             "720p60hz"
 #define MESON_DEFAULT_DP_MODE               "640x480p60hz"
+#define MESON_DEFAULT_DP_COLOR_FORMAT       "rgb,6bit"
 
 /*
  * check high frame rate support dv or not
