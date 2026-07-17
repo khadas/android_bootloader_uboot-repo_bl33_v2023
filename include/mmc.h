@@ -1031,4 +1031,8 @@ static inline enum dma_data_direction mmc_get_dma_dir(struct mmc_data *data)
 void mmc_hs400_timming(struct mmc *mmc);
 #endif
 
+#ifdef CONFIG_AMLOGIC_MODIFY
+int mmc_ffu_op(int dev, u64 ffu_ver, void *addr, u64 cnt);
+#endif
+
 #endif /* _MMC_H_ */

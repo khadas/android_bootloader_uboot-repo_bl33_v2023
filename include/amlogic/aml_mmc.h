@@ -57,6 +57,8 @@
 #define EMMC_KEY_DEV            (1)
 
 /* FFU operation */
+#define MXIC_MID			0xC2
+#define MXIC_FFU_ADDR			0xFFFFFFFF
 #define SAMSUNG_MID			0x15
 #define KINGSTON_MID			0x70
 #define BIWIN_MID			0xf4

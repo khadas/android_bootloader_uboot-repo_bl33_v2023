@@ -1072,6 +1072,33 @@ static int do_mmc_boot_wp(struct cmd_tbl *cmdtp, int flag,
 	return CMD_RET_SUCCESS;
 }
 
+#ifdef CONFIG_AMLOGIC_MODIFY
+static int do_mmc_ffu(cmd_tbl_t *cmdtp, int flag,
+		      int argc, char * const argv[])
+{
+	struct mmc *mmc;
+	u64 ver, cnt;
+	int ret;
+	void *addr;
+
+	if (argc != 4)
+		return CMD_RET_USAGE;
+
+	ver = simple_strtoul(argv[1], NULL, 16);
+	addr = (void *)simple_strtoul(argv[2], NULL, 16);
+	cnt = simple_strtoul(argv[3], NULL, 16);
+
+	mmc = init_mmc_device(curr_device, false);
+	if (!mmc)
+		return CMD_RET_FAILURE;
+
+	ret = mmc_ffu_op(curr_device, ver, addr, cnt);
+
+	return (ret == 0) ? CMD_RET_SUCCESS : CMD_RET_FAILURE;
+}
+
+#endif
+
 static struct cmd_tbl cmd_mmc[] = {
 	U_BOOT_CMD_MKENT(info, 1, 0, do_mmcinfo, "", ""),
 	U_BOOT_CMD_MKENT(read, 4, 1, do_mmc_read, "", ""),
@@ -1102,6 +1129,9 @@ static struct cmd_tbl cmd_mmc[] = {
 	U_BOOT_CMD_MKENT(setdsr, 2, 0, do_mmc_setdsr, "", ""),
 #ifdef CONFIG_CMD_BKOPS_ENABLE
 	U_BOOT_CMD_MKENT(bkops-enable, 2, 0, do_mmc_bkops_enable, "", ""),
+#endif
+#ifdef CONFIG_AMLOGIC_MODIFY
+	U_BOOT_CMD_MKENT(ffu, 4, 0, do_mmc_ffu, "", ""),
 #endif
 };
 
@@ -1188,6 +1218,9 @@ U_BOOT_CMD(
 #ifdef CONFIG_CMD_BKOPS_ENABLE
 	"mmc bkops-enable <dev> - enable background operations handshake on device\n"
 	"   WARNING: This is a write-once setting.\n"
+#endif
+#ifdef CONFIG_AMLOGIC_MODIFY
+	"mmc ffu ver addr cnt - update ffu fw\n"
 #endif
 	);
 
