@@ -100,7 +100,7 @@
 		"lcd0=${lcd0_attr} lcd_debug=${lcd_debug} lcd1=${lcd0_attr} "\
 		"connector0_type=${connector0_type} connector1_type=${connector1_type} "\
 		"connector2_type=${connector2_type} "\
-		"nn_adj_vol=${nn_adj_vol} boot_source=${boot_source};"\
+		"nn_adj_vol=${nn_adj_vol} boot_source=${boot_source} otg_device=1;"\
 		"run storeargs_hdmitx;"\
 		"run cmdline_keys;"\
 		"\0"\
