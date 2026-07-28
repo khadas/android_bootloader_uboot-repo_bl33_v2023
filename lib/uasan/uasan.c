@@ -49,7 +49,7 @@ void uasan_poison_object(unsigned long addr, unsigned long size, unsigned tag)
 	if (!tag || tag > 0xff)
 		tag = UASAN_FREE_PAGE;
 
-	__memset((void *)addr, size, tag);
+	__memset((void *)addr, tag, size);
 }
 
 /*

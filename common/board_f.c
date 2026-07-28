@@ -571,9 +571,9 @@ static int reserve_uboot(void)
 
 #ifdef CONFIG_AML_UASAN
 	/* insert red zone */
+	gd->start_addr_sp -= MEM_SECTION_RED_ZONE_SIZE;
 	printf("[UASAN] reserve [%08lx - %08lx] for uboot\n",
 		gd->start_addr_sp, gd->relocaddr + gd->mon_len);
-	gd->start_addr_sp -= MEM_SECTION_RED_ZONE_SIZE;
 	record_section_red_zone(gd->start_addr_sp);
 #endif
 
@@ -624,10 +624,10 @@ static int reserve_malloc(void)
 #endif
 
 #ifdef CONFIG_AML_UASAN
-	printf("[UASAN] reserve [%08lx - %08lx] for malloc\n",
-		gd->start_addr_sp, gd->start_addr_sp + TOTAL_MALLOC_LEN);
 	/* insert red zone */
 	gd->start_addr_sp -= MEM_SECTION_RED_ZONE_SIZE;
+	printf("[UASAN] reserve [%08lx - %08lx] for malloc\n",
+		gd->start_addr_sp, gd->start_addr_sp + TOTAL_MALLOC_LEN);
 	record_section_red_zone(gd->start_addr_sp);
 #endif
 
@@ -645,10 +645,10 @@ static int reserve_board(void)
 		debug("Reserving %zu Bytes for Board Info at: %08lx\n",
 		      sizeof(struct bd_info), gd->start_addr_sp);
 	#ifdef CONFIG_AML_UASAN
-		printf("[UASAN] reserve [%08lx - %08lx] for board\n",
-			gd->start_addr_sp, gd->start_addr_sp + sizeof(bd_t));
 		/* insert red zone */
 		gd->start_addr_sp -= MEM_SECTION_RED_ZONE_SIZE;
+		printf("[UASAN] reserve [%08lx - %08lx] for board\n",
+			gd->start_addr_sp, gd->start_addr_sp + sizeof(bd_t));
 		record_section_red_zone(gd->start_addr_sp);
 	#endif
 	}
@@ -662,10 +662,10 @@ static int reserve_global_data(void)
 	debug("Reserving %zu Bytes for Global Data at: %08lx\n",
 	      sizeof(gd_t), gd->start_addr_sp);
 #ifdef CONFIG_AML_UASAN
-	printf("[UASAN] reserve [%08lx - %08lx] for global_data\n",
-		gd->start_addr_sp, gd->start_addr_sp + sizeof(gd_t));
 	/* insert red zone */
 	gd->start_addr_sp -= MEM_SECTION_RED_ZONE_SIZE;
+	printf("[UASAN] reserve [%08lx - %08lx] for global_data\n",
+		gd->start_addr_sp, gd->start_addr_sp + sizeof(gd_t));
 	record_section_red_zone(gd->start_addr_sp);
 #endif
 	return 0;
